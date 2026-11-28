@@ -28,8 +28,17 @@ _AUTO_RELOAD_DEBUG = false
 -- Preferences: created once per tool load; Renoise persists them as
 -- preferences.xml inside the tool folder.
 if not renoise.tool().preferences then
-  renoise.tool().preferences = renoise.Document.create "MyToolPreferences" {
-    greeting = "Hello from My Tool",
+  renoise.tool().preferences = renoise.Document.create "TrackSiftPreferences" {
+    -- Folders of songs to read (never written to).
+    sources = renoise.Document.ObservableStringList(),
+    -- Where exported samples go (must be outside every source folder).
+    library = "",
+    -- Format ids switched off by the user ("xrns", "mod", ...).
+    formats_off = renoise.Document.ObservableStringList(),
+    skip_duplicates = true,
+    preview_on_select = true,
+    -- Index into `sources` shown in the Sift view.
+    sift_source = 1,
   }
 end
 

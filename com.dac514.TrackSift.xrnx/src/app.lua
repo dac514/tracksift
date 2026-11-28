@@ -17,10 +17,15 @@
 
 local App = {}
 
----@class MyToolPreferences : renoise.Document.DocumentNode
----@field greeting renoise.Document.ObservableString
+---@class TrackSiftPreferences : renoise.Document.DocumentNode
+---@field sources renoise.Document.ObservableStringList
+---@field library renoise.Document.ObservableString
+---@field formats_off renoise.Document.ObservableStringList
+---@field skip_duplicates renoise.Document.ObservableBoolean
+---@field preview_on_select renoise.Document.ObservableBoolean
+---@field sift_source renoise.Document.ObservableNumber
 
-App.name = "My Tool"
+App.name = "TrackSift"
 App.menu_entry = "Main Menu:Tools:" .. App.name .. "..."
 App.keybinding = "Global:Tools:Show " .. App.name
 
@@ -50,9 +55,9 @@ function App.log(text)
   App.log_sink("app", text)
 end
 
----@return MyToolPreferences
+---@return TrackSiftPreferences
 function App.prefs()
-  return renoise.tool().preferences --[[@as MyToolPreferences]]
+  return renoise.tool().preferences --[[@as TrackSiftPreferences]]
 end
 
 ---Wrap a callback so that errors are logged before being re-raised.
@@ -135,6 +140,20 @@ function reg.timer(fn, interval_ms)
   table.insert(reg.timers, fn)
 end
 
+---@param fn function
+function reg.untimer(fn)
+  local tool = renoise.tool()
+  if tool:has_timer(fn) then
+    tool:remove_timer(fn)
+  end
+  for i, f in ipairs(reg.timers) do
+    if f == fn then
+      table.remove(reg.timers, i)
+      break
+    end
+  end
+end
+
 -- Deferral -------------------------------------------------------------------
 
 ---@type fun()[]
@@ -180,6 +199,10 @@ function App.register_dialog(name, dialog, vb, root)
 end
 
 function App.close_dialogs()
+  if App.ui then
+    pcall(App.ui.cleanup)
+    App.ui = nil
+  end
   for name, entry in pairs(App.dialogs) do
     if entry.dialog.visible then
       entry.dialog:close()
@@ -195,10 +218,151 @@ function App.show_dialog()
     existing.dialog:show()
     return
   end
+  local song_io = require "src.song_io"
+  pcall(song_io.remove_preview) -- a stale one from a crash or a saved song
   local ui = require "src.ui"
-  local vb, root = ui.build(App)
-  local dialog = renoise.app():show_custom_dialog(App.name, root)
+  local vb, root, controller = ui.build(App)
+  local dialog = renoise.app():show_custom_dialog(App.name, root, App.guard(controller.key_handler))
   App.register_dialog("main", dialog, vb, root)
+  App.ui = controller
+
+  -- Renoise has no "dialog closed" event: watch for it to clean up the preview.
+  local watch
+  watch = App.guard(function()
+    if not dialog.visible then
+      reg.untimer(watch)
+      if App.ui == controller then
+        App.ui = nil
+      end
+      controller.cleanup()
+    end
+  end)
+  reg.timer(watch, 400)
+end
+
+---The open dialog's controller (nil when closed).
+---@type TrackSiftUi|nil
+App.ui = nil
+
+-- Background jobs -------------------------------------------------------------
+
+---@class AppJob
+---@field state ExportState
+---@field step function the timer callback
+
+---The running background job, if any.
+---@type AppJob|nil
+App.job = nil
+
+---When the dialog last repainted job progress (os.clock seconds).
+---@type number
+App.job_painted = 0
+
+---Listeners called with the job state on every step and when it ends.
+---@type fun(state: ExportState)[]
+App.job_listeners = {}
+
+---Run `fn(state)` as a coroutine, resumed from a timer until it returns.
+---@param fn fun(state: ExportState)
+---@param state ExportState
+function App.run_job(fn, state)
+  if App.job then
+    error("TrackSift is already busy", 0)
+  end
+  local co = coroutine.create(fn)
+  local first = true
+  local step
+  step = App.guard(function()
+    local ok, err
+    if first then
+      first = false
+      ok, err = coroutine.resume(co, state)
+    else
+      ok, err = coroutine.resume(co)
+    end
+    if not ok then
+      state.phase, state.error = "failed", tostring(err)
+      App.log_sink("error", tostring(err))
+    end
+    local finished = coroutine.status(co) == "dead"
+    if finished then
+      reg.untimer(step)
+      App.job = nil
+    end
+    for _, listener in ipairs(App.job_listeners) do
+      pcall(listener, state)
+    end
+    -- Repaint the dialog at most ten times a second, and always at the end.
+    local now = os.clock()
+    if App.ui and (finished or now - (App.job_painted or 0) > 0.1) then
+      App.job_painted = now
+      pcall(App.ui.on_job, state)
+    end
+  end)
+  App.job = { state = state, step = step }
+  reg.timer(step, 10)
+end
+
+---Ask the running job to stop at its next checkpoint.
+function App.cancel_job()
+  if App.job then
+    App.job.state.cancel = true
+  end
+end
+
+---@return table<string, boolean>
+function App.enabled_formats()
+  local formats = require "src.formats"
+  local off = {}
+  local list = App.prefs().formats_off
+  for i = 1, #list do
+    off[list:property(i).value] = true
+  end
+  local on = {}
+  for _, f in ipairs(formats.list) do
+    on[f.id] = not off[f.id]
+  end
+  return on
+end
+
+---@return string[]
+function App.source_list()
+  local out = {}
+  local list = App.prefs().sources
+  for i = 1, #list do
+    out[#out + 1] = list:property(i).value
+  end
+  return out
+end
+
+---@class AppExportOptions
+---@field sources string[]?
+---@field library string?
+---@field dry_run boolean?
+
+---Start an export (or, with `dry_run`, a read-and-decode check that writes nothing).
+---Options default to the preferences.
+---@param opts AppExportOptions?
+---@return ExportState
+function App.export(opts)
+  opts = opts or {}
+  local export = require "src.jobs.export"
+  local io_env = require "src.renoise_io"
+  local prefs = App.prefs()
+  local library = opts.library or prefs.library.value
+  local job_opts = {
+    sources = opts.sources or App.source_list(),
+    library = library,
+    formats = App.enabled_formats(),
+    skip_duplicates = prefs.skip_duplicates.value,
+    budget = 0.02,
+  }
+  local env = io_env.export_env((not opts.dry_run) and library or nil)
+  local state = export.new_state()
+  App.run_job(function(s)
+    export.run(job_opts, env, s)
+  end, state)
+  return state
 end
 
 -- Lifecycle ------------------------------------------------------------------
@@ -214,10 +378,25 @@ function App.start()
   }
   -- Close dialogs when the song changes so no view keeps stale song references.
   reg.notifier(renoise.tool().app_new_document_observable, App.close_dialogs)
+  -- The preview instrument is scratch: never let it be saved into a song, and
+  -- take it away when the tool unloads (reloads skip the dialog clean-up).
+  local function drop_preview()
+    pcall(function()
+      require("src.song_io").remove_preview()
+    end)
+  end
+  reg.notifier(renoise.tool().app_will_save_document_observable, drop_preview)
+  reg.notifier(renoise.tool().tool_will_unload_observable, drop_preview)
+  -- A stale one from a crash or an earlier reload. No song yet at Renoise start-up.
+  drop_preview()
   App.log "started"
 end
 
 function App.stop()
+  if App.job then
+    App.job.state.cancel = true
+    App.job = nil
+  end
   App.close_dialogs()
   local tool = renoise.tool()
   for _, name in ipairs(reg.menus) do

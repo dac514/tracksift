@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RenoiseScriptingTool doc_version="0">
+  <ApiVersion>6.2</ApiVersion>
+  <Id>com.dac514.TrackSift</Id>
+  <Version>1.00</Version>
+  <Author>Dac Chartrand [dac.chartrand@gmail.com]</Author>
+  <Name>TrackSift</Name>
+  <Category>Sample, Import, Integration</Category>
+  <Description>Sift samples out of XRNS, RNS, XM, IT, S3M and MOD songs: preview, add to your song, or export for Sononym.</Description>
+  <Platform>Windows, Mac, Linux</Platform>
+  <License>MIT</License>
+  <DocumentationPath>README.md</DocumentationPath>
+  <Homepage>https://github.com/dac514/tracksift</Homepage>
+  <Repository>https://github.com/dac514/tracksift</Repository>
+</RenoiseScriptingTool>

@@ -1,83 +1,63 @@
-# ReSlop
+# TrackSift
 
-Build Renoise tools with a coding assistant doing the typing.
+A [Renoise](https://www.renoise.com) tool that sifts the samples out of old
+tracker songs, without changing those songs.
 
-Renoise tools are small Lua scripts (`.xrnx` files) that add menus, dialogs and
-new tricks to [Renoise](https://www.renoise.com). ReSlop is a starter kit for
-making them. You get a little tool that already works, the complete Renoise API
-reference in a form your editor and coding assistants can read, and a bridge
-that lets an assistant run code inside your running Renoise, inspect your
-dialogs and reload your tool without you lifting a finger.
+- **Sift**: browse any song's samples inside Renoise, preview them (with an
+  octave shift for old modules that play samples high), and add them to the song
+  you're working on.
+- **Library**: export every sample of every song as plain audio files with
+  provenance tags, for [Sononym](https://www.sononym.net) or any DAW.
 
-Yes, the name is a joke. The tools you make with it don't have to be.
+Formats: Renoise XRNS, Renoise 1.x RNS (reverse-engineered), FastTracker 2 XM,
+Impulse Tracker IT (including IT214/IT215 compressed samples), Scream Tracker 3
+S3M and ProTracker MOD. The user guide is the tool's own
+[README](com.dac514.TrackSift.xrnx/README.md).
 
-Questions or ideas? There is a
-[thread on the Renoise forum](https://forum.renoise.com/t/reslop-a-template-to-build-claude-code-tools/79678).
+![Sift: pick a song, pick a sample, hear it, add it](docs/images/screenshot-sift.png)
 
-<!-- template:start -->
-## Your first tool in five minutes
+*Sift: songs on the left, the song's samples in the middle, and the chosen sample's
+waveform (loop tinted), details, preview pitch and actions on the right.*
 
-Prefer to watch? The video walks through everything below, start to finish.
+![Library: exporting every sample for Sononym or any DAW](docs/images/screenshot-library.png)
 
-[![Watch the demo on YouTube](https://img.youtube.com/vi/DR_vuVzrXCU/maxresdefault.jpg)](https://www.youtube.com/watch?v=DR_vuVzrXCU)
+*Library: song folders in, plain audio files out, with progress while it runs.*
 
-You need three things: Renoise 3.5 (the demo works), a coding assistant
-([Claude Code](https://claude.com/claude-code), Copilot CLI, or GitHub Copilot
-in your IDE), and a GitHub account. No Lua experience required. No terminal
-experience required either, though it never hurts.
-
-1. **Click "Use this template"** at the top of this page and give your
-   repository a name. Then get it onto your computer (GitHub Desktop is fine,
-   or `git clone`).
-2. **Let Renoise listen.** In Renoise, open *Edit → Preferences → OSC* and tick
-   *Enable Server*. Keep the defaults (UDP, port 8000). This is how the kit
-   installs and reloads your tool without anyone clicking through menus.
-3. **Open the folder in Claude Code, Copilot CLI, or GitHub Copilot and ask
-   for a setup.** Something like:
-
-   > Set this project up for me. Install anything that's missing, name the tool
-   > com.yourname.ToolName, and check that you can talk to my Renoise.
-
-   Your assistant installs the formatter, the type checker and the task runner,
-   renames the example tool, puts it into Renoise, and reports back when it can
-   see your song. If it needs a password for an install, it will ask.
-4. **Ask for a feature.** "Add a button that doubles the BPM." "Make a dialog
-   that lists every instrument." Your assistant writes the Lua, checks it
-   against the Renoise API, reloads the tool inside Renoise, and shows you the
-   dialog it made.
-
-That is the whole workflow. The rest of this page is for the curious and the
-hands-on.
-<!-- template:end -->
-
-## What's in the box
+## How it is built
 
 ```
-<Id>.xrnx/            your tool: manifest.xml, main.lua, src/ (logic and dialog), dev/ (the bridge)
-scripts/renoise.py    one small Python script that does all the chores below
-justfile              short names for the chores, so you can type `just reload`
-tests/                unit tests that run without Renoise (`just test`)
-definitions/          the Renoise API, annotated, for the type checker and coding assistants
-docs/                 setup steps and renoise.com rules, for your assistant
-docs/renoise/         the Renoise scripting guide, offline
-CLAUDE.md             the canonical briefing for Claude Code
-UPGRADING.md          bring later kit fixes into a project made from an older ReSlop
-.github/              instructions for GitHub Copilot and Copilot CLI
-.github/workflows/    checks on every push; a release with the .xrnx on every tag
-.vscode/              VS Code: recommended extensions (Lua, StyLua, just) and format on save
+com.dac514.TrackSift.xrnx/
+  main.lua            preferences + APP.start()
+  src/app.lua         menus, keys, dialog lifecycle, background jobs on a timer
+  src/ui.lua, ui/     the dialog: header, Sift view, Library view, widgets
+  src/song_io.lua     preview and "Add to song" (the only code that edits the open song)
+  src/renoise_io.lua  file system access for jobs; a SafeWriter for the library
+  src/jobs/export.lua incremental export (pure Lua, runs in a coroutine)
+  src/formats/        one reader per format + the registry in init.lua
+  src/core/           pure helpers: bytes, CRC-32, inflate, zip, IT decompression, WAV, PCM, paths, names
+  src/model/          pure UI state: filterable list, waveform peaks, key mapping
+tests/                unit tests on synthetic files (no real songs are committed)
+tests/oracle.lua      dev-only: compares the readers with Renoise's own importer
 ```
 
-The example tool adds *Tools → My Tool...* to Renoise's menu. Its dialog shows
-the song name, a live BPM read-out, a track count that follows the song, a text
-field that remembers what you type, and a button. It is small on purpose: it
-shows the patterns, then gets out of the way. The label text lives in a plain
-Lua module with a unit test next to it, so you can see how to test logic
-without a running Renoise.
+Everything outside `app.lua`, `ui*`, `song_io.lua` and `renoise_io.lua` is plain
+Lua with no `renoise.*`, so `just test` covers it under LuaJIT.
 
-## Doing it by hand
+**Adding a format** (say `.mptm` or `.umx`): write `src/formats/<id>.lua` returning
+`{ id, name, extensions, detect(head, ext), read(src, ctx) }` and add one line to
+`src/formats/init.lua`. `read` returns instruments and samples with lazy
+`decode()` (PCM) or `copy()` (files stored as-is). The UI's format switches, the
+song lists and the export pick it up from the registry. Container formats
+(`.umx`, MMCMP) can unwrap a `bytes.slice` and call `formats.read` again.
 
-If you would rather type the commands yourself, this is what the setup prompt
-does for you.
+**Non-destructive by construction**: songs are opened `"rb"` only; every write
+goes through `src/core/safe_write.lua`, which refuses paths outside the library
+and the cache folder; the export refuses a library that overlaps a song folder.
+
+TrackSift is built on the [ReSlop](https://github.com/dac514/reslop) starter kit.
+The rest of this file is the kit's guide to the development tooling.
+
+## Development setup
 
 Install five things: [just](https://github.com/casey/just) (runs the chores),
 [StyLua](https://github.com/JohnnyMorganz/StyLua) (formats Lua),
@@ -97,9 +77,8 @@ Then:
 
 ```
 just doctor      # lists what is missing and where to get it
-just init com.yourname.ToolName "Tool Name" "Your Name [you@example.com]"
 just install     # Renoise copies the tool into its Tools folder and loads it
-just ping        # ok bridge at 127.0.0.1:18xxx, tool_id=com.yourname.ToolName ...
+just ping        # ok bridge at 127.0.0.1:18xxx, tool_id=com.dac514.TrackSift ...
 ```
 
 No `just` yet? Every recipe is a one-liner around the script, so
