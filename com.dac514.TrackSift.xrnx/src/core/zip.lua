@@ -71,7 +71,14 @@ function M.entries(src)
     end
     local flags = u16(cd, p + 8)
     local name_len, extra_len, comment_len = u16(cd, p + 28), u16(cd, p + 30), u16(cd, p + 32)
-    local name = cd:sub(p + 47, p + 46 + name_len):gsub("\\", "/")
+    -- Old Renoise versions pad names with garbage after a NUL; the name ends
+    -- at the first NUL (as Python's zipfile and Info-ZIP also read it).
+    local name = cd:sub(p + 47, p + 46 + name_len)
+    local nul = name:find("\0", 1, true)
+    if nul then
+      name = name:sub(1, nul - 1)
+    end
+    name = name:gsub("\\", "/")
     entries[#entries + 1] = {
       name = name,
       method = u16(cd, p + 10),
