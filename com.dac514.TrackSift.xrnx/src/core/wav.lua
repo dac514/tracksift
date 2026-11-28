@@ -11,18 +11,13 @@ local le16, le32 = bytes.le16, bytes.le32
 
 local M = {}
 
----@class WavLoop
----@field mode "forward"|"pingpong"|"backward"
----@field start integer first frame, 0-based
----@field finish integer one past the last frame
-
 ---@class WavSpec
 ---@field rate integer
 ---@field channels integer
 ---@field pcm string s16le, interleaved
 ---@field info { [1]: string, [2]: string }[]? ordered INFO tags, e.g. {"INAM", "kick"}
 ---@field root_note integer? MIDI unity note for the smpl chunk
----@field loop WavLoop?
+---@field loop TrackSiftLoop? see src/formats/init.lua
 
 local LOOP_TYPE = { forward = 0, pingpong = 1, backward = 2 }
 
@@ -49,7 +44,7 @@ local function smpl(spec)
     .. le32(loops)
     .. le32(0) -- sampler data
   if loops == 1 then
-    ---@cast loop WavLoop
+    ---@cast loop TrackSiftLoop
     body = body
       .. le32(0) -- cue point id
       .. le32(LOOP_TYPE[loop.mode] or 0)
