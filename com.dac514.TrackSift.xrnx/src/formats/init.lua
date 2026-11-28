@@ -67,6 +67,7 @@ M.list = {
   require "src.formats.xm",
   require "src.formats.it",
   require "src.formats.s3m",
+  require "src.formats.rns",
   require "src.formats.mod", -- last: 15-sample MODs have no magic bytes
 }
 
