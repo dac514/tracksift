@@ -17,10 +17,10 @@
 
 local App = {}
 
----@class MyToolPreferences : renoise.Document.DocumentNode
+---@class TrackSiftPreferences : renoise.Document.DocumentNode
 ---@field greeting renoise.Document.ObservableString
 
-App.name = "My Tool"
+App.name = "TrackSift"
 App.menu_entry = "Main Menu:Tools:" .. App.name .. "..."
 App.keybinding = "Global:Tools:Show " .. App.name
 
@@ -50,9 +50,9 @@ function App.log(text)
   App.log_sink("app", text)
 end
 
----@return MyToolPreferences
+---@return TrackSiftPreferences
 function App.prefs()
-  return renoise.tool().preferences --[[@as MyToolPreferences]]
+  return renoise.tool().preferences --[[@as TrackSiftPreferences]]
 end
 
 ---Wrap a callback so that errors are logged before being re-raised.
