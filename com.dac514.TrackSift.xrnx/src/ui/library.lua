@@ -20,35 +20,6 @@ M.MAX_SOURCES = 6
 ---@field refresh fun()
 ---@field on_job fun(state: ExportState)
 
----Path to the Sononym app, or nil when it is not found.
----@return string|nil
-function M.sononym_path()
-  local p = os.platform()
-  local candidates = {}
-  if p == "WINDOWS" then
-    for _, base in ipairs { os.getenv "ProgramFiles", os.getenv "LOCALAPPDATA" } do
-      if base then
-        candidates[#candidates + 1] = paths.join(base, "Sononym/Sononym.exe")
-        candidates[#candidates + 1] = paths.join(base, "Programs/Sononym/Sononym.exe")
-      end
-    end
-  elseif p == "MACINTOSH" then
-    candidates = { "/Applications/Sononym.app" }
-  else
-    candidates = {
-      "/usr/bin/sononym",
-      "/opt/Sononym/sononym",
-      (os.getenv "HOME" or "") .. "/.local/bin/sononym",
-    }
-  end
-  for _, c in ipairs(candidates) do
-    if io.exists(c) then
-      return c
-    end
-  end
-  return nil
-end
-
 ---@param app table
 ---@param vb renoise.ViewBuilder
 ---@return LibraryView
@@ -192,8 +163,6 @@ function M.build(app, vb)
     end
     local go = vb.views.lib_go --[[@as renoise.Views.Button]]
     go.active = busy() or p == nil
-    local sononym = vb.views.lib_sononym --[[@as renoise.Views.Button]]
-    sononym.active = M.sononym_path() ~= nil
     render_job(app.job and app.job.state or last_state)
   end
   M._refresh = refresh
@@ -340,24 +309,10 @@ function M.build(app, vb)
         },
       },
     }),
-    vb:row {
-      spacing = w.SPACING,
-      vb:button {
-        id = "lib_sononym",
-        text = "Open Sononym",
-        width = 140,
-        height = w.BUTTON_H - 4,
-        tooltip = "Starts (or brings up) Sononym",
-        notifier = app.guard(function()
-          local exe = M.sononym_path()
-          if exe then
-            renoise.app():open_path(exe)
-          end
-        end),
-      },
-      vb:space { width = 8 },
-      w.hint(vb, labels.SONONYM_HINT, inner - 160),
-    },
+    -- No "Open Sononym" button: Renoise can only reveal a program in the file
+    -- manager (open_path) or hand it to the browser (open_url), and os.execute
+    -- would block Renoise and leak its sockets to the child.
+    w.hint(vb, labels.SONONYM_HINT, M.WIDTH),
   }
 
   return {
