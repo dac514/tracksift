@@ -45,6 +45,7 @@ function M.build(app, vb)
   local wave_loop ---@type { start: number, finish: number }|nil
   local preview_for ---@type TrackSiftSample|nil the sample loaded in the preview instrument
   local status_text = ""
+  local user_moved = false -- set by the first key or click that changes a selection
   local octave = 0 -- preview transposition; sticky while browsing (old XMs are often played high)
   local error_text ---@type string|nil
   local wave_w = M.CARD_W - 2 * w.INNER
@@ -219,7 +220,9 @@ function M.build(app, vb)
       end
     end
     render_card()
-    if prefs.preview_on_select.value then
+    -- Only once the user has moved: opening the dialog must not make a sound
+    -- (or touch the song) by itself.
+    if prefs.preview_on_select.value and user_moved then
       debounce("preview", 60, function()
         load_preview(true)
       end)
@@ -337,6 +340,7 @@ function M.build(app, vb)
   end
 
   local function selection_changed(which)
+    user_moved = true
     if which == "songs" then
       render_lists()
       debounce("song", 120, open_song)

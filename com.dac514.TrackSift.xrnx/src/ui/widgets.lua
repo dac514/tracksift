@@ -136,15 +136,21 @@ function M.list(vb, id, rows, width, handlers, split)
   }
   local view = vb:row { spacing = M.SPACING, column, scroll }
   local main_chars, detail_chars = M.chars(main_w), M.chars(detail_w)
+  local full_chars = M.chars(main_w + detail_w)
 
   local function render(state, focused, empty_text)
     local visible = state:visible()
     for r = 1, rows do
       local entry = visible[r]
       local row, t, d = row_views[r], text_views[r], detail_views[r]
-      d.text = entry and labels.middle(entry.item.detail or "", detail_chars) or ""
+      local detail = entry and entry.item.detail or ""
+      d.text = labels.middle(detail, detail_chars)
+      -- No folder to show: the name may use the whole row.
+      local wide = split ~= nil and detail == ""
+      d.visible = split ~= nil and not wide
+      t.width = wide and (main_w + detail_w) or main_w
       if entry then
-        t.text = labels.middle(entry.item.text, main_chars)
+        t.text = labels.middle(entry.item.text, wide and full_chars or main_chars)
         if entry.selected then
           row.background = focused and "panel" or "body"
           t.style = "strong"

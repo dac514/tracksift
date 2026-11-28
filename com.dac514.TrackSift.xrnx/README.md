@@ -20,8 +20,9 @@ Open it from **Tools > TrackSift...** (or bind *Global > Tools > Show TrackSift*
 2. Pick a song. Its samples appear in **Samples**.
 3. Pick a sample. The card shows its waveform, rate, length, loop and base note.
    With *Preview on select* on, you hear it right away.
-4. **Add to song** puts it in a new instrument after your last one, with its
-   name, loop, base note, volume and panning.
+4. **Add to song** puts it in a new instrument after your last one (in a brand
+   new song, into its empty first instrument), with its name, loop, base note,
+   volume and panning.
 
 Keys (the dialog must have focus):
 
@@ -29,7 +30,7 @@ Keys (the dialog must have focus):
 |---|---|
 | ↑ ↓, Page Up/Down, Home/End | move in the list |
 | ← → (or Tab) | switch between Songs and Samples |
-| typing | filter the list (every word must match); Backspace edits, Esc clears |
+| typing | filter the list by any part of the name or folder; Backspace edits, Esc clears |
 | Space | hear the sample |
 | Shift+↑ / Shift+↓ | preview an octave higher / lower |
 | Enter | Songs: go to its samples. Samples: add to song |

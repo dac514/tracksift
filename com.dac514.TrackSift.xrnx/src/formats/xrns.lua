@@ -175,9 +175,10 @@ function M.read(src, ctx)
         end
         local loop
         if sp.loop_mode and sp.loop_start and sp.loop_end and sp.loop_end > sp.loop_start then
-          -- Song.xml loop points are 1-based in newer versions; tolerate 0.
-          local start = math.max(0, sp.loop_start - 1)
-          loop = { mode = sp.loop_mode, start = start, finish = sp.loop_end }
+          -- Song.xml stores the start 0-based and the end exclusive (Renoise
+          -- shows LoopStart 0 / LoopEnd 674 as loop 1-674): checked against
+          -- Renoise's own loading of the same file.
+          loop = { mode = sp.loop_mode, start = sp.loop_start, finish = sp.loop_end }
         end
         local entry = e
         inst.samples[#inst.samples + 1] = {

@@ -96,7 +96,7 @@ local snare = xs.instruments[1].samples[2]
 t.eq(snare.name, "Snare", "xrns: sample name")
 t.eq(snare.base_note, 50, "xrns: base note from Song.xml")
 t.eq(snare.loop and snare.loop.mode, "forward", "xrns: loop mode")
-t.eq(snare.loop and snare.loop.start, 10, "xrns: loop start to 0-based")
+t.eq(snare.loop and snare.loop.start, 11, "xrns: Song.xml loop start is already 0-based")
 t.eq(snare.loop and snare.loop.finish, 20, "xrns: loop end")
 t.eq(xs.instruments[2].samples[1].ext, "ogg", "xrns: extension kept")
 local got = {}
