@@ -63,12 +63,38 @@ local state =
 t.eq(labels.progress(state), "1,234 / 2,174 songs  ·  18,005 samples  ·  3 issues", "progress")
 t.eq(labels.fraction(state), 1234 / 2174, "fraction")
 t.eq(
-  labels.export_summary { phase = "done", read = 0, unchanged = 5, issues = {} },
+  labels.export_summary {
+    phase = "done",
+    read = 0,
+    failed = 0,
+    written = 0,
+    unchanged = 5,
+    issues = {},
+  },
   "Already up to date: 5 songs unchanged.",
   "summary unchanged"
 )
 t.eq(
-  labels.export_summary { phase = "done", read = 2, written = 30, duplicates = 4, issues = { 1 } },
+  labels.export_summary {
+    phase = "done",
+    read = 1,
+    failed = 1,
+    written = 0,
+    unchanged = 5,
+    issues = { 1 },
+  },
+  "Already up to date: 5 songs unchanged. 1 song could not be read (see the report).",
+  "summary unchanged with an unreadable song"
+)
+t.eq(
+  labels.export_summary {
+    phase = "done",
+    read = 2,
+    failed = 0,
+    written = 30,
+    duplicates = 4,
+    issues = { 1 },
+  },
   "Done. 30 samples written from 2 songs, 4 identical skipped, 1 issue.",
   "summary done"
 )

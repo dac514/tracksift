@@ -137,6 +137,7 @@ function M.build(app, vb)
       bar.value = labels.fraction(state)
       progress.text = labels.progress(state)
       current.text = labels.middle(state.current or "", w.chars(inner))
+      current.visible = true
       done_row.visible = false
     else
       go.text = "Export samples"
@@ -145,11 +146,13 @@ function M.build(app, vb)
         bar.value = state.phase == "done" and 1 or labels.fraction(state)
         progress.text = labels.export_summary(state)
         current.text = ""
+        current.visible = false
         done_row.visible = state.phase == "done" or state.phase == "cancelled"
       else
         bar.value = 0
         progress.text = "Ready when you are."
         current.text = ""
+        current.visible = false
         done_row.visible = false
       end
     end

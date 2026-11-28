@@ -162,8 +162,12 @@ function M.export_summary(state)
   elseif state.phase == "cancelled" then
     return "Cancelled. Run it again to pick up where it stopped."
   end
-  if state.read == 0 then
-    return "Already up to date: " .. M.plural(state.unchanged, "song") .. " unchanged."
+  if state.written == 0 and state.read == state.failed then
+    local s = "Already up to date: " .. M.plural(state.unchanged, "song") .. " unchanged."
+    if state.failed > 0 then
+      s = s .. (" %s could not be read (see the report)."):format(M.plural(state.failed, "song"))
+    end
+    return s
   end
   local s = ("Done. %s written from %s"):format(
     M.plural(state.written, "sample"),
