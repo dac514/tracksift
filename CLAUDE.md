@@ -182,6 +182,7 @@ tests/helper.lua              test helpers for tests/*_test.lua
 - Renoise text views grow to fit their text: a long name widens its panel. Lists cut text to a
   character budget (`widgets.chars`). Rack `style` is deprecated: use `background`; `add_child`
   is deprecated: use `add_view`. A scroll bar's `pagestep` must fit inside `max - min`.
+- Canvas `global_alpha` is 0..255, not 0..1: 1 makes everything drawn afterwards invisible.
 - `load_song` / `install_tool` can take longer than 10 s with a big song or an open dialog, so
   `just reload` may report a failure that completed a moment later (check `just ping`).
 - Lua 5.1 patterns stop at a NUL byte: never put `\0` in a pattern; use plain `find`/`sub`.

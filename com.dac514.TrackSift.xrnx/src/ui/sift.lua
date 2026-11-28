@@ -475,9 +475,9 @@ function M.build(app, vb)
       width = wave_w,
       height = M.WAVE_H,
       mode = "plain",
-      render = function(ctx)
+      render = app.guard(function(ctx)
         w.draw_wave(ctx, wave_w, M.WAVE_H, wave_peaks, wave_loop)
-      end,
+      end),
     },
     vb:space { height = 4 },
     vb:text { id = "card_details", text = "", style = "disabled", width = wave_w },

@@ -210,12 +210,12 @@ function M.draw_wave(ctx, w, h, peaks, loop, message)
   ctx:line_to(w, mid + 0.5)
   ctx:stroke()
   if loop and peaks then
-    ctx.global_alpha = 0.22
+    ctx.global_alpha = 56 -- 0..255 (not 0..1)
     ctx.fill_color = "selected_button_back"
     ctx:begin_path()
     ctx:rect(loop.start * w, 0, math.max(1, (loop.finish - loop.start) * w), h)
     ctx:fill()
-    ctx.global_alpha = 1
+    ctx.global_alpha = 255
   end
   if not peaks then
     -- three quiet dots: "nothing here yet"
