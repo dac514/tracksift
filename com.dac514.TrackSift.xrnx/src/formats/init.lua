@@ -64,7 +64,10 @@ local M = {}
 ---@type TrackSiftFormat[]
 M.list = {
   require "src.formats.xrns",
-  require "src.formats.mod",
+  require "src.formats.xm",
+  require "src.formats.it",
+  require "src.formats.s3m",
+  require "src.formats.mod", -- last: 15-sample MODs have no magic bytes
 }
 
 M.HEAD_BYTES = 2048
