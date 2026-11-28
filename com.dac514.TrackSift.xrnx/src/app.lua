@@ -24,7 +24,6 @@ local App = {}
 ---@field skip_duplicates renoise.Document.ObservableBoolean
 ---@field preview_on_select renoise.Document.ObservableBoolean
 ---@field sift_source renoise.Document.ObservableNumber
----@field greeting renoise.Document.ObservableString
 
 App.name = "TrackSift"
 App.menu_entry = "Main Menu:Tools:" .. App.name .. "..."

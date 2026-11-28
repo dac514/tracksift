@@ -1,15 +1,88 @@
 # TrackSift
 
-A Renoise tool built from the [ReSlop](https://github.com/dac514/reslop) starter kit.
+Years of tracker songs are full of samples you can't reach from a sample
+browser. TrackSift sifts them out of your old songs, without ever changing
+those songs:
 
-## What it does
+- **Sift**: browse any song's samples inside Renoise, hear them, and add the
+  ones you like to the song you're working on.
+- **Library**: export every sample of every song as plain audio files, ready
+  for [Sononym](https://www.sononym.net) or any DAW.
 
-Adds **Tools > TrackSift...** to the main menu (and a bindable shortcut under
-*Global > Tools > Show TrackSift*). The dialog shows the current song name, BPM
-and track count, keeps a greeting in the tool preferences, and prints it to the
-status bar.
+Formats: Renoise XRNS, Renoise 1.x RNS, FastTracker 2 XM, Impulse Tracker IT
+(including compressed samples), Scream Tracker 3 S3M and ProTracker MOD.
 
-## Install
+Open it from **Tools > TrackSift...** (or bind *Global > Tools > Show TrackSift*).
 
-Drag `com.dac514.TrackSift.xrnx` onto Renoise, or copy this folder into the
-`Scripts/Tools` folder of your Renoise preferences directory.
+## Sift
+
+1. Choose a folder of songs in the popup at the top of **Songs** (*Add folder…*).
+2. Pick a song. Its samples appear in **Samples**.
+3. Pick a sample. The card shows its waveform, rate, length, loop and base note.
+   With *Preview on select* on, you hear it right away.
+4. **Add to song** puts it in a new instrument after your last one, with its
+   name, loop, base note, volume and panning.
+
+Keys (the dialog must have focus):
+
+| key | does |
+|---|---|
+| ↑ ↓, Page Up/Down, Home/End | move in the list |
+| ← → (or Tab) | switch between Songs and Samples |
+| typing | filter the list (every word must match); Backspace edits, Esc clears |
+| Space | hear the sample |
+| Shift+↑ / Shift+↓ | preview an octave higher / lower |
+| Enter | Songs: go to its samples. Samples: add to song |
+
+Old modules often play samples an octave or two above how they are stored.
+**Preview pitch** (or Shift+↑) lets you hear them as the song did. *Add to
+song* keeps the sample's own base note.
+
+The preview plays on a temporary `[TrackSift Preview]` track (no effects, 0 dB,
+centred) with a temporary `[TrackSift Preview]` instrument. Both are removed when
+the dialog closes, when the song is saved, and when the tool is unloaded.
+Effects on your master track still apply.
+
+## Library (for Sononym and other DAWs)
+
+1. **Song folders**: add the folders that hold your songs. TrackSift only reads them.
+2. **Library folder**: choose an empty folder *outside* your song folders.
+3. **Include**: switch formats on or off. *Skip identical samples* writes a
+   sample that appears in several songs only once.
+4. **Export samples**. The first run reads every song; later runs only read
+   songs that changed.
+
+The library mirrors your folders: `Library/<song folder>/<song file>/<NN instrument>.wav`
+(or a folder per instrument when it has several samples).
+
+- XRNS samples are copied byte for byte (FLAC, OGG or WAV, as stored).
+- Tracker samples become 16-bit WAV at the rate they play at. Each WAV carries
+  its name, song and origin in its INFO tags (searchable in Sononym), and its
+  root note and loop in a `smpl` chunk (read by samplers and DAWs).
+- `TrackSift Index.csv` lists every sample: song, instrument, sample, file, and
+  which file an identical sample was skipped in favour of.
+- `TrackSift Report.txt` lists anything that could not be read.
+
+**In Sononym**: add the library folder once as a library. After each export,
+right-click the library and choose *Refresh*. Sononym does not watch folders on
+its own.
+
+## Your songs are safe
+
+- Songs are opened read-only. TrackSift's only writer refuses any path outside
+  the library folder and its own cache folder.
+- A library folder inside a song folder (or the other way round) is refused.
+- In the open song, TrackSift only ever adds an instrument (Add to song) and its
+  temporary preview instrument and track.
+
+## Notes
+
+- RNS (Renoise 1.x) has no public specification. TrackSift's reader was worked
+  out from real files and checked sample by sample against Renoise's own import.
+  A file whose layout doesn't add up is skipped with a note in the report,
+  never half-read.
+- Not supported yet: MMCMP-packed modules (ziRCONia), S3M samples packed with
+  DP30ADPCM, `.mptm`, `.umx`.
+- Temporary files for preview live in TrackSift's data folder
+  (`%APPDATA%/TrackSift`, `~/Library/Application Support/TrackSift`, or
+  `~/.config/TrackSift`).

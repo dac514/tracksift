@@ -39,7 +39,6 @@ if not renoise.tool().preferences then
     preview_on_select = true,
     -- Index into `sources` shown in the Sift view.
     sift_source = 1,
-    greeting = "Hello from TrackSift",
   }
 end
 

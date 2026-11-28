@@ -5,8 +5,11 @@ command-line tooling to format, type-check, install, reload and inspect it while
 
 ## What you are working on
 
-- The tool is the single `*.xrnx/` folder in the repo root
-  (`com.dac514.TrackSift.xrnx/` until `just init` renames it). Everything else is tooling.
+- The tool is **TrackSift** (`com.dac514.TrackSift.xrnx/`): it reads samples out of tracker songs
+  (XRNS, RNS, XM, IT, S3M, MOD) to preview/add them in Renoise (Sift view) or export them as
+  audio files for Sononym and other DAWs (Library view). Everything else in the repo is tooling.
+- TrackSift must never modify a song file: songs are opened `"rb"` only, and every write goes
+  through `src/core/safe_write.lua` (library + cache roots only). Keep it that way.
 - Lua dialect: **LuaJIT** = Lua 5.1 syntax (`unpack`, `loadstring`, `setfenv`;
   `bit` is built in; no `goto`, no `//`, no integer subtype).
 - Renoise API version **6.2** (Renoise 3.5). The API reference is vendored in
@@ -87,9 +90,18 @@ docs/renoise/                 vendored xrnx guide pages (start/, guide/)
 <Id>.xrnx/manifest.xml        Id, Version, ApiVersion (rules under Hard constraints)
 <Id>.xrnx/cover.png           optional renoise.com cover (600x350), with thumbnail.png (120x45)
 <Id>.xrnx/main.lua            thin entry: package.path, preferences, APP = require "src.app", APP.start(), dev bridge
-<Id>.xrnx/src/app.lua         App.start/stop, App.reg (menu/key/notifier/timer), App.register_dialog, App.guard, App.defer
-<Id>.xrnx/src/ui.lua          ViewBuilder dialog; returns (vb, root)
-<Id>.xrnx/src/labels.lua      pure Lua (no renoise.*): the dialog's label strings; the unit-tested example
+<Id>.xrnx/src/app.lua         App.start/stop, App.reg (menu/key/notifier/timer/untimer), dialogs, App.run_job, App.export
+<Id>.xrnx/src/ui.lua          dialog shell (header + Sift | Library); returns (vb, root, controller)
+<Id>.xrnx/src/ui/             sift.lua, library.lua, widgets.lua (grid constants, flat list, waveform canvas, logo)
+<Id>.xrnx/src/song_io.lua     preview instrument/track and "Add to song" (only code that edits the open song)
+<Id>.xrnx/src/renoise_io.lua  Renoise file access for jobs, song listing, data folder, SafeWriter factory
+<Id>.xrnx/src/jobs/export.lua pure: incremental export (manifest, index CSV, report), runs in a coroutine
+<Id>.xrnx/src/formats/        registry (init.lua) + xrns, xm, it, s3m, mod, rns readers (pure)
+<Id>.xrnx/src/core/           pure: bytes, crc32, inflate, zip, itcomp, wav, pcm, pitch, names, paths, safe_write, serialize
+<Id>.xrnx/src/model/          pure: list (filterable list state), peaks, keys
+<Id>.xrnx/src/labels.lua      pure: every user-visible string built from data
+tests/fixtures/               synthetic file builders (zip, MOD, XM, S3M, IT, RNS) and DEFLATE streams
+tests/oracle.lua              dev-only: compare readers with Renoise's importer (load COPIES only)
 tests/helper.lua              test helpers for tests/*_test.lua
 <Id>.xrnx/dev/                dev bridge (bridge.lua, commands.lua, serialize.lua, home_port.lua); never shipped
 ```
@@ -102,7 +114,7 @@ tests/helper.lua              test helpers for tests/*_test.lua
   and `package` strips it. `tests/` lives outside the bundle and is never shipped.
 - The bridge binds `127.0.0.1`. A non-loopback bind (`dev/bind`) requires the token in
   `dev/.token`; `install` writes both on WSL.
-- Logic worth unit-testing goes in a pure module (like `src/labels.lua`): no `renoise.*`
+- Logic worth unit-testing goes in a pure module (like `src/labels.lua` or `src/formats/*`): no `renoise.*`
   and no Renoise additions to the Lua stdlib (`table.find`, `oprint`, ...), because
   `just test` runs under plain LuaJIT where those do not exist. `src/app.lua` and
   `src/ui.lua` are not testable that way; keep them thin and push logic into pure modules.
@@ -162,6 +174,16 @@ tests/helper.lua              test helpers for tests/*_test.lua
   annotated, and constructors return the class rather than an instance.
 
 ## Renoise facts learned while building this kit
+
+- TrackSift: Renoise 3.5 cannot import S3M (it shows "Unknown or unsupported song filetype"),
+  so the oracle can only check XRNS/RNS/XM/IT/MOD. Its IT import puts a sample's C5Speed an
+  octave above C-4 and flattens IT ping-pong loops to forward; TrackSift follows the IT spec.
+- Renoise text views grow to fit their text: a long name widens its panel. Lists cut text to a
+  character budget (`widgets.chars`). Rack `style` is deprecated: use `background`; `add_child`
+  is deprecated: use `add_view`. A scroll bar's `pagestep` must fit inside `max - min`.
+- `load_song` / `install_tool` can take longer than 10 s with a big song or an open dialog, so
+  `just reload` may report a failure that completed a moment later (check `just ping`).
+- Lua 5.1 patterns stop at a NUL byte: never put `\0` in a pattern; use plain `find`/`sub`.
 
 - Several tools in development can be installed at once, each with its own bridge. Each bridge
   listens on a **home port** from its tool id (`dev/home_port.lua`; `home_port()` in
