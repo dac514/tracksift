@@ -92,6 +92,21 @@ function M.sample_details(s)
   return table.concat(parts, "  ·  ")
 end
 
+---Preview pitch: "C-6  ·  2 octaves up" / "C-4  ·  as written".
+---@param base_note integer
+---@param octave integer
+---@return string
+function M.pitch(base_note, octave)
+  local note = math.max(0, math.min(119, (base_note or 48) + 12 * octave))
+  local how
+  if octave == 0 then
+    how = "as written"
+  else
+    how = ("%s %s"):format(M.plural(math.abs(octave), "octave"), octave > 0 and "up" or "down")
+  end
+  return M.note(note) .. "  ·  " .. how
+end
+
 ---"song › instrument" provenance line.
 ---@param song_name string
 ---@param instrument_name string

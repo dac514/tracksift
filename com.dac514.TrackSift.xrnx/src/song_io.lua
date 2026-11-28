@@ -19,6 +19,7 @@ local wav = require "src.core.wav"
 local M = {}
 
 M.PREVIEW_NAME = "[TrackSift Preview]"
+M.PREVIEW_TRACK = "[TrackSift Preview]"
 
 local stage_counter = 0
 
@@ -85,7 +86,7 @@ function M.stop()
   playing = nil
 end
 
----Remove every preview instrument (also stale ones left by a crash).
+---Remove every preview instrument and preview track (also stale ones).
 function M.remove_preview()
   M.stop()
   local song = renoise.song()
@@ -97,6 +98,29 @@ function M.remove_preview()
       song:delete_instrument_at(i)
     end
   end
+  for i = song.sequencer_track_count, 1, -1 do
+    if song.tracks[i].name == M.PREVIEW_TRACK and song.sequencer_track_count > 1 then
+      song:delete_track_at(i)
+    end
+  end
+end
+
+---TrackSift's own preview track: no effects, 0 dB, centred, so the preview
+---sounds like the sample itself (whatever the selected track does). It is
+---removed with the preview instrument. Master effects still apply; the API has
+---no way around them.
+---@return integer track index
+function M.preview_track()
+  local song = assert(renoise.song(), "no song")
+  for i = 1, song.sequencer_track_count do
+    if song.tracks[i].name == M.PREVIEW_TRACK then
+      return i
+    end
+  end
+  local index = song.sequencer_track_count + 1
+  song:insert_track_at(index)
+  song.tracks[index].name = M.PREVIEW_TRACK
+  return index
 end
 
 ---Copy TrackSift's sample properties onto a Renoise sample.
@@ -170,17 +194,18 @@ function M.load_preview(sample)
   return instrument.samples[1].sample_buffer
 end
 
----Play the preview instrument at the sample's base note.
+---Play the preview instrument at the sample's base note, shifted by octaves.
 ---@param sample TrackSiftSample
-function M.play(sample)
+---@param octave integer? preview transposition in octaves (0 = as written)
+function M.play(sample, octave)
   M.stop()
   local song = renoise.song()
   local index = M.preview_index()
   if not (song and index) then
     return
   end
-  local note = math.max(0, math.min(119, sample.base_note or 48))
-  local track = song.selected_track_index
+  local note = math.max(0, math.min(119, (sample.base_note or 48) + 12 * (octave or 0)))
+  local track = M.preview_track()
   song:trigger_instrument_note_on(index, track, note, 1.0)
   playing = { instrument = index, track = track, note = note }
 end

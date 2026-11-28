@@ -45,6 +45,7 @@ function M.build(app, vb)
   local wave_loop ---@type { start: number, finish: number }|nil
   local preview_for ---@type TrackSiftSample|nil the sample loaded in the preview instrument
   local status_text = ""
+  local octave = 0 -- preview transposition; sticky while browsing (old XMs are often played high)
   local error_text ---@type string|nil
   local wave_w = M.CARD_W - 2 * w.INNER
   local syncing = false -- true while code (not the user) sets the source popup
@@ -127,6 +128,7 @@ function M.build(app, vb)
     local details = vb.views.card_details --[[@as renoise.Views.Text]]
     local add = vb.views.card_add --[[@as renoise.Views.Button]]
     local play = vb.views.card_play --[[@as renoise.Views.Button]]
+    local pitch = vb.views.card_pitch --[[@as renoise.Views.Text]]
     if current and open then
       name.text = labels.middle(current.sample.name, 30)
       from.text = labels.middle(
@@ -136,11 +138,13 @@ function M.build(app, vb)
       details.text = error_text or labels.sample_details(current.sample)
       details.style = error_text and "strong" or "disabled"
       add.active, play.active = true, true
+      pitch.text = labels.pitch(current.sample.base_note or 48, octave)
     else
       name.text = "No sample selected"
       from.text = open and labels.EMPTY_SAMPLES or labels.EMPTY_SAMPLES
       details.text = ""
       add.active, play.active = false, false
+      pitch.text = labels.pitch(48, octave)
     end
     local canvas = vb.views.card_wave --[[@as renoise.Views.Canvas]]
     canvas:update()
@@ -188,7 +192,7 @@ function M.build(app, vb)
       render_card()
     end
     if play then
-      song_io.play(s)
+      song_io.play(s, octave)
     end
   end
 
@@ -316,9 +320,19 @@ function M.build(app, vb)
       return
     end
     if preview_for == current.sample and song_io.preview_index() then
-      song_io.play(current.sample)
+      song_io.play(current.sample, octave)
     else
       load_preview(true)
+    end
+  end
+
+  ---Shift the preview by octaves and play it again.
+  ---@param delta integer
+  local function shift_octave(delta)
+    octave = math.max(-4, math.min(4, octave + delta))
+    render_card()
+    if current then
+      preview_current()
     end
   end
 
@@ -463,7 +477,31 @@ function M.build(app, vb)
     },
     vb:space { height = 4 },
     vb:text { id = "card_details", text = "", style = "disabled", width = wave_w },
-    vb:space { height = 14 },
+    vb:space { height = 10 },
+    vb:row {
+      spacing = 4,
+      vb:text { text = "Preview pitch", width = 92, style = "disabled" },
+      vb:button {
+        text = "-",
+        width = 24,
+        height = w.BUTTON_H - 6,
+        tooltip = "One octave down (Shift+Down)",
+        notifier = app.guard(function()
+          shift_octave(-1)
+        end),
+      },
+      vb:text { id = "card_pitch", text = "", width = 160, align = "center", font = "bold" },
+      vb:button {
+        text = "+",
+        width = 24,
+        height = w.BUTTON_H - 6,
+        tooltip = "One octave up (Shift+Up): old modules often play samples higher",
+        notifier = app.guard(function()
+          shift_octave(1)
+        end),
+      },
+    },
+    vb:space { height = 10 },
     vb:row {
       spacing = 8,
       vb:button {
@@ -480,7 +518,7 @@ function M.build(app, vb)
         text = "Preview",
         width = 96,
         height = w.BUTTON_H,
-        tooltip = "Play it on the selected track (Space)",
+        tooltip = "Play it on a track without effects (Space)",
         notifier = app.guard(preview_current),
       },
     },
@@ -492,7 +530,7 @@ function M.build(app, vb)
     },
     vb:space { height = 16 },
     w.hint(vb, "↑↓  move     ←→  column     type  filter", wave_w),
-    w.hint(vb, "Space  hear     Enter  add to song     Esc  clear", wave_w),
+    w.hint(vb, "Space  hear     Shift ↑↓  octave     Enter  add", wave_w),
   }
 
   local view = vb:column {
@@ -540,6 +578,9 @@ function M.build(app, vb)
       return true
     elseif t == "preview" then
       preview_current()
+      return true
+    elseif t == "octave" then
+      shift_octave(action.delta)
       return true
     elseif t == "type" then
       l:set_query(l.query .. action.char)

@@ -161,5 +161,14 @@ t.eq(
 )
 t.eq(keys.action { name = "f1" }, nil, "keys: unknown passes through")
 t.eq(keys.action({ name = "tab", modifiers = "shift" }).delta, -1, "keys: shift-tab")
+t.eq(
+  keys.action({ name = "up", modifiers = "shift" }).type,
+  "octave",
+  "keys: shift-up shifts the octave"
+)
+t.eq(keys.action({ name = "down", modifiers = "shift" }).delta, -1, "keys: shift-down")
+t.eq(labels.pitch(48, 0), "C-4  ·  as written", "pitch as written")
+t.eq(labels.pitch(48, 2), "C-6  ·  2 octaves up", "pitch up")
+t.eq(labels.pitch(60, -1), "C-4  ·  1 octave down", "pitch down")
 
 t.done()

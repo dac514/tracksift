@@ -6,7 +6,7 @@
 local M = {}
 
 ---@class KeyAction
----@field type "move"|"page"|"edge"|"focus"|"add"|"preview"|"escape"|"erase"|"type"
+---@field type "move"|"page"|"edge"|"focus"|"add"|"preview"|"escape"|"erase"|"type"|"octave"
 ---@field delta integer?
 ---@field char string?
 
@@ -16,7 +16,11 @@ function M.action(key)
   local mods = key.modifiers or ""
   local plain = mods == ""
   local name = key.name
-  if name == "up" and plain then
+  if name == "up" and mods == "shift" then
+    return { type = "octave", delta = 1 }
+  elseif name == "down" and mods == "shift" then
+    return { type = "octave", delta = -1 }
+  elseif name == "up" and plain then
     return { type = "move", delta = -1 }
   elseif name == "down" and plain then
     return { type = "move", delta = 1 }
