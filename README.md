@@ -14,6 +14,15 @@ Impulse Tracker IT (including IT214/IT215 compressed samples), Scream Tracker 3
 S3M and ProTracker MOD. The user guide is the tool's own
 [README](com.dac514.TrackSift.xrnx/README.md).
 
+![Sift: pick a song, pick a sample, hear it, add it](docs/images/screenshot-sift.png)
+
+*Sift: songs on the left, the song's samples in the middle, and the chosen sample's
+waveform (loop tinted), details, preview pitch and actions on the right.*
+
+![Library: exporting every sample for Sononym or any DAW](docs/images/screenshot-library.png)
+
+*Library: song folders in, plain audio files out, with progress while it runs.*
+
 ## How it is built
 
 ```
