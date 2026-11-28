@@ -74,6 +74,24 @@ t.eq(paths.dirname "C:/b.xm", "C:/", "dirname at drive root")
 t.eq(paths.extension "C:/a/b.XM", "xm", "extension is lower-cased")
 t.eq(paths.stem "song.v2.xrns", "song.v2", "stem")
 t.eq(paths.has_parent_ref "C:/Lib/../Songs", true, "parent reference detected")
+local h = function(x)
+  return ("%04x"):format(#x)
+end
+t.eq(paths.fit("Top/a/b.wav", 50, h), "Top/a/b.wav", "fit: short paths untouched")
+local long = "Top/" .. string.rep("x", 40) .. "/" .. string.rep("y", 30) .. ".flac"
+local fitted = paths.fit(long, 60, h)
+t.check(#fitted <= 60, "fit: within budget (" .. #fitted .. ")")
+t.eq(fitted:sub(1, 4), "Top/", "fit: first component kept")
+t.eq(fitted:sub(-5), ".flac", "fit: extension kept")
+t.check(fitted:find("~", 1, true) ~= nil, "fit: cut names are tagged")
+local other = paths.fit(
+  "Top/" .. string.rep("x", 39) .. "z/" .. string.rep("y", 30) .. ".flac",
+  60,
+  function(x)
+    return x:sub(-1) == "z" and "zzzz" or h(x)
+  end
+)
+t.check(other ~= fitted, "fit: different names stay different")
 
 -- names ----------------------------------------------------------------------
 

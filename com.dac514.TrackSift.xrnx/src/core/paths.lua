@@ -127,6 +127,59 @@ function M.stem(p)
   return base:match "^(.+)%.[^.]+$" or base
 end
 
+---Shorten a relative path to at most `budget` bytes (Windows' 260-character
+---path limit applies to library + relative path). The longest components are
+---cut first; a cut component gets a short hash of its original name so cut
+---names stay unique. The first component and file extensions are kept.
+---@param rel string
+---@param budget integer
+---@param hash fun(s: string): string short, stable, filename-safe
+---@return string
+function M.fit(rel, budget, hash)
+  if #rel <= budget then
+    return rel
+  end
+  local parts = {}
+  for seg in rel:gmatch "[^/]+" do
+    parts[#parts + 1] = seg
+  end
+  local function total()
+    return #table.concat(parts, "/")
+  end
+  local MIN = 12
+  local guard = 0
+  while total() > budget and guard < 64 do
+    guard = guard + 1
+    local longest, at = 0, nil
+    for i = 2, #parts do
+      if #parts[i] > longest and #parts[i] > MIN then
+        longest, at = #parts[i], i
+      end
+    end
+    if not at then
+      break
+    end
+    local seg = parts[at]
+    local stem, ext = seg, ""
+    if at == #parts then
+      stem, ext = seg:match "^(.-)(%.[^.]+)$"
+      if not stem then
+        stem, ext = seg, ""
+      end
+    end
+    local tag = "~" .. hash(seg)
+    local keep = math.max(MIN - #tag, #stem - (total() - budget) - #tag)
+    keep = math.min(keep, #stem - 1)
+    -- never split a UTF-8 character
+    while keep > 0 and (stem:byte(keep + 1) or 0) >= 0x80 and (stem:byte(keep + 1) or 0) < 0xC0 do
+      keep = keep - 1
+    end
+    local cut = stem:sub(1, keep):gsub("[%s%.]+$", "")
+    parts[at] = cut .. tag .. ext
+  end
+  return table.concat(parts, "/")
+end
+
 ---True when the path contains a ".." segment.
 ---@param p string
 ---@return boolean

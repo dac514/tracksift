@@ -1,84 +1,122 @@
 --[[
-  ViewBuilder UI for the main dialog. Pure construction: returns the builder (so
-  the dev bridge can map ids to views) and the root view.
+  TrackSift's dialog: a header (mark, name, Sift | Library switch) over the two
+  views. Returns the builder (so the dev bridge can map ids to views), the root
+  view, and a controller for keys and clean-up.
 ]]
 
-local labels = require "src.labels"
+local keys = require "src.model.keys"
+local library = require "src.ui.library"
+local sift = require "src.ui.sift"
+local w = require "src.ui.widgets"
 
 local M = {}
 
+---@class TrackSiftUi
+---@field key_handler fun(dialog: renoise.Dialog, key: KeyEvent): KeyEvent?
+---@field cleanup fun()
+---@field on_job fun(state: ExportState)
+---@field show fun(name: "sift"|"library")
+
 ---@param app table The application module (`src/app.lua`).
----@return renoise.ViewBuilder vb, renoise.Views.View root
+---@return renoise.ViewBuilder vb, renoise.Views.View root, TrackSiftUi ui
 function M.build(app)
   local vb = renoise.ViewBuilder()
-  local prefs = app.prefs()
-  local song = renoise.song()
+  local sift_view = sift.build(app, vb)
+  local library_view = library.build(app, vb)
+  local width = sift.SONGS_W + sift.SAMPLES_W + sift.CARD_W + 2 * w.GAP
 
-  local function song_text()
-    return labels.song(song and song.name)
-  end
-
-  local function bpm_text()
-    return labels.bpm(song and song.transport.bpm)
-  end
-
-  local function tracks_text()
-    if not song then
-      return labels.tracks(nil)
+  local current = "sift"
+  local function show(name)
+    current = name
+    local sv = vb.views.view_sift --[[@as renoise.Views.Rack]]
+    local lv = vb.views.view_library --[[@as renoise.Views.Rack]]
+    sv.visible = name == "sift"
+    lv.visible = name == "library"
+    local switch = vb.views.view_switch --[[@as renoise.Views.Switch]]
+    local want = name == "sift" and 1 or 2
+    if switch.value ~= want then
+      switch.value = want
     end
-    local n = #song.tracks
-    local last = song:pattern(1):track(n) -- errors inside tracks_observable without App.defer
-    return labels.tracks {
-      sequencer = song.sequencer_track_count,
-      sends = song.send_track_count,
-      last_name = song.tracks[n].name,
-      last_empty = last.is_empty,
-    }
+    if name == "library" then
+      library_view.refresh()
+    else
+      sift_view.refresh()
+    end
   end
 
-  local root = vb:column {
-    id = "root",
-    margin = renoise.ViewBuilder.DEFAULT_DIALOG_MARGIN,
-    spacing = renoise.ViewBuilder.DEFAULT_CONTROL_SPACING,
-    vb:text { id = "song_name", font = "bold", text = song_text() },
-    vb:text { id = "bpm", text = bpm_text() },
-    vb:text { id = "tracks", text = tracks_text() },
+  local header = vb:horizontal_aligner {
+    mode = "justify",
+    width = width,
     vb:row {
-      spacing = renoise.ViewBuilder.DEFAULT_CONTROL_SPACING,
-      vb:text { text = "Greeting" },
-      vb:textfield { id = "greeting", width = 220, bind = prefs.greeting },
+      spacing = 8,
+      vb:canvas {
+        width = 30,
+        height = 24,
+        mode = "transparent",
+        render = function(ctx)
+          w.draw_logo(ctx, 30, 24)
+        end,
+      },
+      vb:column {
+        spacing = 0,
+        vb:text { text = "TrackSift", font = "big", style = "strong" },
+        w.hint(vb, "samples from your tracker songs"),
+      },
     },
-    vb:button {
-      id = "say_hello",
-      text = "Say hello",
-      notifier = app.guard(function()
-        renoise.app():show_status(prefs.greeting.value)
+    vb:switch {
+      id = "view_switch",
+      width = 220,
+      height = w.BUTTON_H,
+      items = { "Sift", "Library" },
+      value = 1,
+      notifier = app.guard(function(i)
+        local name = i == 1 and "sift" or "library"
+        if name ~= current then
+          show(name)
+        end
       end),
     },
   }
 
-  if song then
-    local bpm_view = vb.views.bpm --[[@as renoise.Views.Text]]
-    app.reg.notifier(song.transport.bpm_observable, function()
-      bpm_view.text = bpm_text()
-    end)
-    local tracks_view = vb.views.tracks --[[@as renoise.Views.Text]]
-    ---@type fun()
-    local on_change
-    local function refresh_tracks()
-      tracks_view.text = tracks_text()
-      -- The last pattern track may be new: watch its emptiness so edits show live.
-      app.reg.notifier(song:pattern(1):track(#song.tracks).is_empty_observable, on_change)
+  local root = vb:column {
+    id = "root",
+    margin = w.MARGIN,
+    spacing = w.GAP,
+    header,
+    vb:column { id = "view_sift", sift_view.view },
+    vb:column { id = "view_library", visible = false, library_view.view },
+  }
+
+  local function key_handler(dialog, key)
+    local action = keys.action(key)
+    if action and action.type == "focus" and key.name == "tab" then
+      -- Tab also switches column in Sift; Library has no lists.
+      if current ~= "sift" then
+        return key
+      end
     end
-    -- Fires mid-insert, before patterns have the new track: run after the edit.
-    function on_change()
-      app.defer(refresh_tracks)
+    if current == "sift" and action then
+      if sift_view.key(action) then
+        return nil
+      end
     end
-    app.reg.notifier(song.tracks_observable, on_change)
-    refresh_tracks()
+    if key.name == "esc" and (key.modifiers or "") == "" then
+      dialog:close()
+      return nil
+    end
+    return key
   end
 
-  return vb, root
+  local ui = {
+    key_handler = key_handler,
+    cleanup = function()
+      sift_view.cleanup()
+    end,
+    on_job = library_view.on_job,
+    show = show,
+  }
+  show "sift"
+  return vb, root, ui
 end
 
 return M

@@ -48,6 +48,44 @@ function M.writer(roots)
   return safe_write.new(roots, fs(), M.case_insensitive())
 end
 
+---@class SongFile
+---@field path string
+---@field rel string relative to the source folder
+
+---Every song file below `root` whose extension is in `wanted`, sorted by path.
+---@param root string
+---@param wanted table<string, boolean> lower-case extensions
+---@param limit integer? stop after this many (default 50000)
+---@return SongFile[]
+function M.list_songs(root, wanted, limit)
+  limit = limit or 50000
+  local out = {}
+  local stack = { paths.normalize(root) }
+  local ci = M.case_insensitive()
+  while #stack > 0 and #out < limit do
+    local dir = table.remove(stack)
+    local ok, dirs = pcall(os.dirnames, dir)
+    if ok then
+      for _, d in ipairs(dirs) do
+        stack[#stack + 1] = paths.join(dir, d)
+      end
+    end
+    local fok, files = pcall(os.filenames, dir)
+    if fok then
+      for _, f in ipairs(files) do
+        if wanted[paths.extension(f)] then
+          local p = paths.join(dir, f)
+          out[#out + 1] = { path = p, rel = paths.relative(p, root, ci) or f }
+        end
+      end
+    end
+  end
+  table.sort(out, function(a, b)
+    return a.rel:lower() < b.rel:lower()
+  end)
+  return out
+end
+
 ---Environment for the export job. `library` nil = dry run (nothing written).
 ---@param library string|nil
 ---@return ExportEnv

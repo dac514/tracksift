@@ -24,6 +24,17 @@ M.MANIFEST = ".tracksift/manifest.lua"
 M.INDEX = "TrackSift Index.csv"
 M.REPORT = "TrackSift Report.txt"
 M.CANCELLED = "tracksift: cancelled"
+-- Longest full path written (Windows MAX_PATH is 260 including the drive and NUL).
+M.PATH_LIMIT = 250
+-- Longest "NNN instrument/NNN sample.flac" tail (names are cut to 48 bytes).
+M.TAIL_RESERVE = 112
+
+---Four hex digits identifying a name (used when a long name has to be cut).
+---@param s string
+---@return string
+local function short_hash(s)
+  return ("%04x"):format(crc32.of(s) % 65536)
+end
 
 ---@class ExportEnv
 ---@field dirnames fun(path: string): string[]
@@ -439,10 +450,17 @@ function M.run(opts, env, state)
     for _, w in ipairs(song.warnings) do
       state.issues[#state.issues + 1] = { path = display, message = w }
     end
-    local song_folder = folders[item.root] .. "/" .. rel_song
+    -- Fit the song folder once (leaving room for the longest instrument/sample
+    -- tail) so all of a song's files share one folder, however long its path.
+    local song_folder = paths.fit(
+      folders[item.root] .. "/" .. rel_song,
+      M.PATH_LIMIT - #library - 1 - M.TAIL_RESERVE,
+      short_hash
+    )
     local title = song.title ~= "" and song.title or paths.stem(item.path)
     local sok, serr = pcall(function()
       for _, p in ipairs(M.plan_song(song_folder, song)) do
+        p.rel = paths.fit(p.rel, M.PATH_LIMIT - #library - 1, short_hash)
         local s = p.sample
         local row =
           { i = p.inst.index, iname = p.inst.name, s = s.index, sname = s.name, file = p.rel }

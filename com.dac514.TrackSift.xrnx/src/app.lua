@@ -200,6 +200,10 @@ function App.register_dialog(name, dialog, vb, root)
 end
 
 function App.close_dialogs()
+  if App.ui then
+    pcall(App.ui.cleanup)
+    App.ui = nil
+  end
   for name, entry in pairs(App.dialogs) do
     if entry.dialog.visible then
       entry.dialog:close()
@@ -215,11 +219,31 @@ function App.show_dialog()
     existing.dialog:show()
     return
   end
+  local song_io = require "src.song_io"
+  pcall(song_io.remove_preview) -- a stale one from a crash or a saved song
   local ui = require "src.ui"
-  local vb, root = ui.build(App)
-  local dialog = renoise.app():show_custom_dialog(App.name, root)
+  local vb, root, controller = ui.build(App)
+  local dialog = renoise.app():show_custom_dialog(App.name, root, App.guard(controller.key_handler))
   App.register_dialog("main", dialog, vb, root)
+  App.ui = controller
+
+  -- Renoise has no "dialog closed" event: watch for it to clean up the preview.
+  local watch
+  watch = App.guard(function()
+    if not dialog.visible then
+      reg.untimer(watch)
+      if App.ui == controller then
+        App.ui = nil
+      end
+      controller.cleanup()
+    end
+  end)
+  reg.timer(watch, 400)
 end
+
+---The open dialog's controller (nil when closed).
+---@type TrackSiftUi|nil
+App.ui = nil
 
 -- Background jobs -------------------------------------------------------------
 
@@ -230,6 +254,10 @@ end
 ---The running background job, if any.
 ---@type AppJob|nil
 App.job = nil
+
+---When the dialog last repainted job progress (os.clock seconds).
+---@type number
+App.job_painted = 0
 
 ---Listeners called with the job state on every step and when it ends.
 ---@type fun(state: ExportState)[]
@@ -264,6 +292,12 @@ function App.run_job(fn, state)
     end
     for _, listener in ipairs(App.job_listeners) do
       pcall(listener, state)
+    end
+    -- Repaint the dialog at most ten times a second, and always at the end.
+    local now = os.clock()
+    if App.ui and (finished or now - (App.job_painted or 0) > 0.1) then
+      App.job_painted = now
+      pcall(App.ui.on_job, state)
     end
   end)
   App.job = { state = state, step = step }
@@ -345,6 +379,17 @@ function App.start()
   }
   -- Close dialogs when the song changes so no view keeps stale song references.
   reg.notifier(renoise.tool().app_new_document_observable, App.close_dialogs)
+  -- The preview instrument is scratch: never let it be saved into a song, and
+  -- take it away when the tool unloads (reloads skip the dialog clean-up).
+  local function drop_preview()
+    pcall(function()
+      require("src.song_io").remove_preview()
+    end)
+  end
+  reg.notifier(renoise.tool().app_will_save_document_observable, drop_preview)
+  reg.notifier(renoise.tool().tool_will_unload_observable, drop_preview)
+  -- A stale one from a crash or an earlier reload. No song yet at Renoise start-up.
+  drop_preview()
   App.log "started"
 end
 

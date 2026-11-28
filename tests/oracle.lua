@@ -24,7 +24,7 @@ end
 ---@param path string
 ---@return boolean
 function ORACLE.loaded(path)
-  local song = renoise.song()
+  local song = assert(renoise.song())
   return song ~= nil and song.file_name:gsub("\\", "/"):lower() == path:gsub("\\", "/"):lower()
 end
 
@@ -65,7 +65,7 @@ end
 ---@return table report
 function ORACLE.compare(path)
   assert(ORACLE.loaded(path), "song not loaded yet: " .. path)
-  local song = renoise.song()
+  local song = assert(renoise.song())
   -- Renoise side, keyed by content.
   local theirs = {}
   local their_count = 0
