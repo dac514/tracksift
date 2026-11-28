@@ -88,7 +88,8 @@ docs/renoise/                 vendored xrnx guide pages (start/, guide/)
 .github/workflows/ci.yml      stylua --check, lua-language-server --check, unit tests, package
 .github/workflows/release.yml tag v* -> GitHub release with the .xrnx attached
 <Id>.xrnx/manifest.xml        Id, Version, ApiVersion (rules under Hard constraints)
-<Id>.xrnx/cover.png           optional renoise.com cover (600x350), with thumbnail.png (120x45)
+<Id>.xrnx/cover.png           renoise.com cover (600x350), with thumbnail.png (120x45)
+docs/images/                  SVG sources of cover.png and thumbnail.png (need the Inter Display and Hack fonts)
 <Id>.xrnx/main.lua            thin entry: package.path, preferences, APP = require "src.app", APP.start(), dev bridge
 <Id>.xrnx/src/app.lua         App.start/stop, App.reg (menu/key/notifier/timer/untimer), dialogs, App.run_job, App.export
 <Id>.xrnx/src/ui.lua          dialog shell (header + Sift | Library); returns (vb, root, controller)
