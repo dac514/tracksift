@@ -11,5 +11,6 @@
   <License>MIT</License>
   <DocumentationPath>README.md</DocumentationPath>
   <Homepage>https://github.com/dac514/tracksift</Homepage>
+  <Discussion>https://forum.renoise.com/t/new-tool-3-5-ai-tracksift-fish-the-samples-out-of-your-old-tracker-songs/80049</Discussion>
   <Repository>https://github.com/dac514/tracksift</Repository>
 </RenoiseScriptingTool>
