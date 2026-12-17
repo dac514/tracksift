@@ -267,7 +267,9 @@ function M.build(app, vb)
       vb:row {
         spacing = 4,
         vb:checkbox { bind = prefs.skip_duplicates },
-        vb:text { text = "Skip identical samples: a sample used by several songs is saved once" },
+        vb:text {
+          text = "Skip identical samples: a sample used in several songs or instruments is saved once",
+        },
       },
     }),
     w.section(vb, "Export", M.WIDTH, {

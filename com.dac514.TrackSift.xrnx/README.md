@@ -52,8 +52,9 @@ Effects on your master track still apply.
 1. **Song folders**: add the folders that hold your songs. TrackSift only reads them.
 2. **Library folder**: choose an empty folder *outside* your song folders.
 3. **Include**: switch formats on or off (hover a format for its full name).
-   *Skip identical samples* writes a sample that appears in several songs only
-   once.
+   *Skip identical samples* saves a sample used in several songs or
+   instruments only once. Samples count as identical when their audio is the
+   same, even if Renoise saved them in different versions.
 4. **Export samples**. The first run reads every song; later runs only read
    songs that changed.
 
