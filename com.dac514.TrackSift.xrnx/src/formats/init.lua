@@ -1,15 +1,20 @@
 --[[
   Format registry. Pure Lua.
 
-  A format is one module returning a `TrackSiftFormat`; adding one (say `.mptm`
-  or `.umx`) means writing that file and adding one line to `FORMATS` below. The
-  UI's format toggles and file filters are generated from this list.
+  A format is one module returning a `TrackSiftFormat`; adding one means
+  writing that file and adding one line to `M.list` below. The UI's format
+  toggles and file filters are generated from this list.
+
+  Containers: a format with `unwrap` (UMX) hands back the module inside it,
+  which is read again through this registry. MMCMP-packed files ("ziRCONia")
+  have no extension of their own: they are unpacked first, whatever their name.
 
   Readers parse headers only. Sample data is decoded lazily through
   `sample.decode()` (PCM) or `sample.copy()` (files stored verbatim, as in XRNS).
 ]]
 
 local bytes = require "src.core.bytes"
+local mmcmp = require "src.core.mmcmp"
 local paths = require "src.core.paths"
 
 ---@class TrackSiftLoop
@@ -48,6 +53,8 @@ local paths = require "src.core.paths"
 ---@field artist string?
 ---@field instruments TrackSiftInstrument[]
 ---@field warnings string[]
+---@field single_instrument boolean? an instrument file (XRNI, XI): exported without an instrument folder
+---@field container string? "mmcmp" or "umx" when the module was unwrapped from one
 
 ---@class TrackSiftReadContext
 ---@field warn fun(message: string)
@@ -58,16 +65,21 @@ local paths = require "src.core.paths"
 ---@field extensions string[] lower case, without the dot
 ---@field detect fun(head: string, ext: string): boolean head is the first 2 KB
 ---@field read fun(src: ByteSource, ctx: TrackSiftReadContext): TrackSiftSong
+---@field unwrap (fun(src: ByteSource): ByteSource, string)? containers: the inner module and its name
+---@field instrument boolean? instrument files: exported, but not listed in the Sift view
 
 local M = {}
 
 ---@type TrackSiftFormat[]
 M.list = {
+  require "src.formats.xrni", -- before xrns: both are zips
   require "src.formats.xrns",
   require "src.formats.xm",
+  require "src.formats.xi",
   require "src.formats.it",
   require "src.formats.s3m",
   require "src.formats.rns",
+  require "src.formats.umx",
   require "src.formats.mod", -- last: 15-sample MODs have no magic bytes
 }
 
@@ -100,11 +112,13 @@ end
 
 ---Every extension of the given formats (all when `enabled` is nil).
 ---@param enabled table<string, boolean>|nil format id -> enabled
+---@param opts { songs_only: boolean? }? songs_only leaves out instrument files
 ---@return string[]
-function M.extensions(enabled)
+function M.extensions(enabled, opts)
+  local songs_only = opts and opts.songs_only
   local out = {}
   for _, f in ipairs(M.list) do
-    if not enabled or enabled[f.id] then
+    if (not enabled or enabled[f.id]) and not (songs_only and f.instrument) then
       for _, e in ipairs(f.extensions) do
         out[#out + 1] = e
       end
@@ -115,12 +129,26 @@ end
 
 ---Read a song. The format is chosen by extension and confirmed by its magic
 ---bytes; when that fails, every format's detector gets a try (misnamed files).
+---MMCMP-packed files are unpacked first; containers (UMX) are opened and the
+---module inside is read the same way.
 ---@param src ByteSource
 ---@param name string file name or path (for the extension)
+---@param depth integer? internal: container nesting
 ---@return TrackSiftSong|nil song, string? error
-function M.read(src, name)
+function M.read(src, name, depth)
+  depth = depth or 0
   local ext = paths.extension(name)
   local head = src:read(0, M.HEAD_BYTES)
+  local container
+  if mmcmp.detect(head) then
+    local ok, unpacked = pcall(mmcmp.unpack, bytes.all(src))
+    if not ok then
+      return nil, tostring(unpacked)
+    end
+    src = bytes.string_source(unpacked)
+    head = src:read(0, M.HEAD_BYTES)
+    container = "mmcmp"
+  end
   local format = M.for_extension(ext)
   if not (format and format.detect(head, ext)) then
     format = nil
@@ -134,6 +162,20 @@ function M.read(src, name)
   if not format then
     return nil, "not a supported song file"
   end
+  if format.unwrap then
+    if depth >= 2 then
+      return nil, "containers nested too deep"
+    end
+    local ok, inner, inner_name = pcall(format.unwrap, src)
+    if not ok then
+      return nil, tostring(inner)
+    end
+    local song, err = M.read(inner, inner_name or "", depth + 1)
+    if song then
+      song.container = format.id
+    end
+    return song, err
+  end
   local warnings = {}
   local ctx = {
     warn = function(message)
@@ -146,6 +188,7 @@ function M.read(src, name)
   end
   song.format = format.id
   song.warnings = warnings
+  song.container = container
   return song
 end
 

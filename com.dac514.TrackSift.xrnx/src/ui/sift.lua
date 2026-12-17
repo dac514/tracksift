@@ -80,7 +80,8 @@ function M.build(app, vb)
 
   local function enabled_extensions()
     local wanted = {}
-    for _, ext in ipairs(formats.extensions(app.enabled_formats())) do
+    -- Instrument files (XRNI, XI) are export-only: Renoise loads them itself.
+    for _, ext in ipairs(formats.extensions(app.enabled_formats(), { songs_only = true })) do
       wanted[ext] = true
     end
     return wanted

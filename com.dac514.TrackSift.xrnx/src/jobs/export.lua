@@ -142,7 +142,22 @@ function M.plan_song(song_folder, song)
   for _, inst in ipairs(song.instruments) do
     local iname = names.file_name(inst.name) or "Instrument"
     local iprefix = names.pad(inst.index, max_inst)
-    if #inst.samples == 1 then
+    if song.single_instrument then
+      -- An instrument file (XRNI, XI): its samples sit right in its folder.
+      local max_s = 0
+      for _, s in ipairs(inst.samples) do
+        max_s = math.max(max_s, s.index)
+      end
+      for _, s in ipairs(inst.samples) do
+        local sname = names.file_name(s.name) or iname
+        local ext = s.kind == "file" and s.ext or "wav"
+        out[#out + 1] = {
+          inst = inst,
+          sample = s,
+          rel = song_folder .. "/" .. names.pad(s.index, max_s) .. " " .. sname .. "." .. ext,
+        }
+      end
+    elseif #inst.samples == 1 then
       local s = inst.samples[1]
       local label = names.file_name(inst.name) or names.file_name(s.name) or "Sample"
       local ext = s.kind == "file" and s.ext or "wav"

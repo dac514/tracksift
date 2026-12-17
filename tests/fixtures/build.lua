@@ -86,7 +86,8 @@ end
 
 ---@class TestModSample
 ---@field name string
----@field data string signed 8-bit
+---@field data string signed 8-bit, or the stored bytes (e.g. "ADPCM" + table + nibbles)
+---@field length integer? sample length in bytes when `data` is not plain PCM
 ---@field finetune integer?
 ---@field volume integer?
 ---@field loop_start integer? bytes
@@ -106,7 +107,7 @@ function M.mod(title, samples, sig)
     local s = samples[i]
     if s then
       parts[#parts + 1] = M.field(s.name, 22)
-        .. be16(#s.data / 2)
+        .. be16((s.length or #s.data) / 2)
         .. string.char((s.finetune or 0) % 16, s.volume or 64)
         .. be16((s.loop_start or 0) / 2)
         .. be16(math.max(1, (s.loop_len or 0) / 2))
@@ -143,13 +144,55 @@ end
 
 ---@class TestXmSample
 ---@field name string
----@field pcm string raw signed 8-bit or s16le (not delta coded)
+---@field pcm string? raw signed 8-bit or s16le (not delta coded); omit with `raw`
 ---@field bits integer? 8 or 16
 ---@field relnote integer?
 ---@field finetune integer?
 ---@field loop integer? 0 none, 1 forward, 2 pingpong
 ---@field loop_start integer? bytes
 ---@field loop_len integer? bytes
+---@field raw string? stored bytes as-is (with `length` and `packing`, e.g. ADPCM)
+---@field length integer? length field when `raw` is given
+---@field packing integer? header byte 17 (0xAD = ModPlug ADPCM)
+
+---XM sample headers (40 bytes each) and their delta-coded data.
+---@param samples TestXmSample[]
+---@return string headers, string data
+function M.xm_samples(samples)
+  local headers, datas = {}, {}
+  for _, smp in ipairs(samples) do
+    local is16 = smp.bits == 16
+    local data = smp.raw
+    local plain = smp.pcm or ""
+    if not data then
+      local delta = {}
+      local prev = 0
+      if is16 then
+        for i = 1, #plain - 1, 2 do
+          local v = plain:byte(i) + plain:byte(i + 1) * 256
+          local d = (v - prev) % 65536
+          prev = v
+          delta[#delta + 1] = le16(d)
+        end
+      else
+        for i = 1, #plain do
+          local v = plain:byte(i)
+          delta[#delta + 1] = string.char((v - prev) % 256)
+          prev = v
+        end
+      end
+      data = table.concat(delta)
+    end
+    datas[#datas + 1] = data
+    headers[#headers + 1] = le32(smp.length or #plain)
+      .. le32(smp.loop_start or 0)
+      .. le32(smp.loop_len or 0)
+      .. string.char(64, (smp.finetune or 0) % 256, (smp.loop or 0) + (is16 and 16 or 0), 128)
+      .. string.char((smp.relnote or 0) % 256, smp.packing or 0)
+      .. M.field(smp.name, 22)
+  end
+  return table.concat(headers), table.concat(datas)
+end
 
 ---Build an XM with one instrument per entry of `instruments` (each a sample list).
 ---@param title string
@@ -172,43 +215,31 @@ function M.xm(title, instruments)
   for _, inst in ipairs(instruments) do
     local ih = le32(263) .. M.field(inst.name, 22) .. "\0" .. le16(#inst.samples) .. le32(40)
     parts[#parts + 1] = M.padded(ih, 263)
-    local datas = {}
-    for _, smp in ipairs(inst.samples) do
-      local is16 = smp.bits == 16
-      local delta = {}
-      local prev = 0
-      if is16 then
-        for i = 1, #smp.pcm - 1, 2 do
-          local v = smp.pcm:byte(i) + smp.pcm:byte(i + 1) * 256
-          local d = (v - prev) % 65536
-          prev = v
-          delta[#delta + 1] = le16(d)
-        end
-      else
-        for i = 1, #smp.pcm do
-          local v = smp.pcm:byte(i)
-          delta[#delta + 1] = string.char((v - prev) % 256)
-          prev = v
-        end
-      end
-      datas[#datas + 1] = table.concat(delta)
-      parts[#parts + 1] = le32(#smp.pcm)
-        .. le32(smp.loop_start or 0)
-        .. le32(smp.loop_len or 0)
-        .. string.char(64, (smp.finetune or 0) % 256, (smp.loop or 0) + (is16 and 16 or 0), 128)
-        .. string.char((smp.relnote or 0) % 256, 0)
-        .. M.field(smp.name, 22)
-    end
-    for _, d in ipairs(datas) do
-      parts[#parts + 1] = d
-    end
+    local headers, data = M.xm_samples(inst.samples)
+    parts[#parts + 1] = headers
+    parts[#parts + 1] = data
   end
   return table.concat(parts)
 end
 
+---Build an XI (FastTracker 2 instrument). Every key plays sample 1.
+---@param name string
+---@param samples TestXmSample[]
+---@return string
+function M.xi(name, samples)
+  local head = "Extended Instrument: "
+    .. M.field(name, 22)
+    .. "\26"
+    .. M.field("test", 20)
+    .. le16(0x102)
+  head = M.padded(head, 296) .. le16(#samples)
+  local headers, data = M.xm_samples(samples)
+  return head .. headers .. data
+end
+
 ---Build an S3M (unsigned samples, ffi 2) with 8-bit mono samples.
 ---@param title string
----@param samples { name: string, pcm: string, c2spd: integer?, loop_begin: integer?, loop_end: integer? }[] pcm: unsigned 8-bit
+---@param samples { name: string, pcm: string, c2spd: integer?, loop_begin: integer?, loop_end: integer?, pack: integer?, length: integer? }[] pcm: unsigned 8-bit, or the stored bytes when `pack` is set (with `length` in frames)
 ---@return string
 function M.s3m(title, samples)
   local n = #samples
@@ -236,10 +267,10 @@ function M.s3m(title, samples)
       .. M.field("", 12)
       .. string.char(math.floor(seg / 65536))
       .. le16(seg % 65536)
-      .. le32(#smp.pcm)
+      .. le32(smp.length or #smp.pcm)
       .. le32(smp.loop_begin or 0)
       .. le32(smp.loop_end or 0)
-      .. string.char(64, 0, 0, flags)
+      .. string.char(64, 0, smp.pack or 0, flags)
       .. le32(smp.c2spd or 8363)
       .. M.field("", 12)
       .. M.field(smp.name, 28)
@@ -316,24 +347,29 @@ end
 ---@field it215 boolean?
 ---@field c5speed integer?
 ---@field loop { start: integer, finish: integer, pingpong: boolean? }?
+---@field raw string? stored bytes as-is (then `length` and `cvt` describe them)
+---@field length integer?
+---@field cvt integer?
 
 ---Build an IT in sample mode.
 ---@param title string
 ---@param samples TestItSample[]
+---@param opts { magic: string?, cwtv: integer?, orders: string? }? header overrides (old MPTM)
 ---@return string
-function M.it(title, samples)
+function M.it(title, samples, opts)
+  opts = opts or {}
   local n = #samples
-  local head = "IMPM"
+  local head = (opts.magic or "IMPM")
     .. M.field(title, 26)
     .. le16(0x1004)
     .. le16(1) -- orders
     .. le16(0) -- instruments
     .. le16(n)
     .. le16(0) -- patterns
-    .. le16(0x0214)
+    .. le16(opts.cwtv or 0x0214)
     .. le16(0x0214)
     .. le16(1) -- flags: stereo, sample mode
-  head = M.padded(head, 0xC0) .. "\255"
+  head = M.padded(head, 0xC0) .. (opts.orders or "\255")
   local table_at = #head
   local headers_at = table_at + n * 4
   local data_at = headers_at + n * 0x50
@@ -342,7 +378,9 @@ function M.it(title, samples)
   for i, smp in ipairs(samples) do
     local is16 = smp.bits == 16
     local data
-    if smp.compressed then
+    if smp.raw then
+      data = smp.raw
+    elseif smp.compressed then
       data = M.it_compress(smp.values, is16, smp.it215 or false)
     else
       local raw = {}
@@ -355,7 +393,7 @@ function M.it(title, samples)
     if smp.loop then
       flags = flags + 16 + (smp.loop.pingpong and 64 or 0)
     end
-    local cvt = 1 + (smp.it215 and 4 or 0)
+    local cvt = smp.cvt or (1 + (smp.it215 and 4 or 0))
     offsets[i] = le32(headers_at + (i - 1) * 0x50)
     headers[i] = "IMPS"
       .. M.field("", 12)
@@ -363,7 +401,7 @@ function M.it(title, samples)
       .. string.char(flags, 64)
       .. M.field(smp.name, 26)
       .. string.char(cvt, 0)
-      .. le32(#smp.values)
+      .. le32(smp.length or #smp.values)
       .. le32(smp.loop and smp.loop.start or 0)
       .. le32(smp.loop and smp.loop.finish or 0)
       .. le32(smp.c5speed or 8363)

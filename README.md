@@ -34,7 +34,7 @@ com.dac514.TrackSift.xrnx/
   src/renoise_io.lua  file system access for jobs; a SafeWriter for the library
   src/jobs/export.lua incremental export (pure Lua, runs in a coroutine)
   src/formats/        one reader per format + the registry in init.lua
-  src/core/           pure helpers: bytes, CRC-32, inflate, zip, IT decompression, WAV, PCM, paths, names
+  src/core/           pure helpers: bytes, CRC-32, inflate, zip, IT decompression, MMCMP, WAV, PCM, paths, names
   src/model/          pure UI state: filterable list, waveform peaks, key mapping
 tests/                unit tests on synthetic files (no real songs are committed)
 tests/oracle.lua      dev-only: compares the readers with Renoise's own importer
@@ -43,12 +43,16 @@ tests/oracle.lua      dev-only: compares the readers with Renoise's own importer
 Everything outside `app.lua`, `ui*`, `song_io.lua` and `renoise_io.lua` is plain
 Lua with no `renoise.*`, so `just test` covers it under LuaJIT.
 
-**Adding a format** (say `.mptm` or `.umx`): write `src/formats/<id>.lua` returning
+**Adding a format**: write `src/formats/<id>.lua` returning
 `{ id, name, extensions, detect(head, ext), read(src, ctx) }` and add one line to
 `src/formats/init.lua`. `read` returns instruments and samples with lazy
 `decode()` (PCM) or `copy()` (files stored as-is). The UI's format switches, the
-song lists and the export pick it up from the registry. Container formats
-(`.umx`, MMCMP) can unwrap a `bytes.slice` and call `formats.read` again.
+song lists and the export pick it up from the registry. A container (like
+`src/formats/umx.lua`) gives `unwrap(src)` instead of a real `read`: it returns
+the inner module as a `bytes.slice`, and the registry reads that. MMCMP packing
+has no extension of its own, so `formats.read` unpacks it before choosing a
+format. `instrument = true` marks an instrument file (XRNI, XI): exported, but
+not listed in the Sift view, and exported without an instrument folder.
 
 **Non-destructive by construction**: songs are opened `"rb"` only; every write
 goes through `src/core/safe_write.lua`, which refuses paths outside the library

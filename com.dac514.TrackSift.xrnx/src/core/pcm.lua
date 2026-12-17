@@ -97,6 +97,29 @@ function M.undelta16(s)
   return finish()
 end
 
+---ModPlug 4-bit ADPCM (MOD, S3M, XM, IT written by ModPlug Tracker): 16 signed
+---deltas, then two 4-bit table indices per byte, low nibble first, summed into a
+---signed 8-bit value. Same as OpenMPT's SampleIO. Bytes past the end of `s`
+---read as 0 (so truncated data still yields `frames` values).
+---@param s string the table followed by the packed nibbles
+---@param frames integer
+---@return string signed 8-bit
+function M.adpcm4(s, frames)
+  local deltas = {}
+  for i = 0, 15 do
+    deltas[i] = byte(s, i + 1) or 0
+  end
+  local put, finish = builder()
+  local acc = 0
+  for i = 0, frames - 1 do
+    local b = byte(s, 17 + math.floor(i / 2)) or 0
+    local nibble = (i % 2 == 0) and (b % 16) or math.floor(b / 16)
+    acc = (acc + deltas[nibble]) % 256
+    put(acc)
+  end
+  return finish()
+end
+
 ---Two s16le mono strings of equal length -> one interleaved stereo string.
 ---@param left string
 ---@param right string

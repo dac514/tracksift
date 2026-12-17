@@ -2,7 +2,12 @@
   Impulse Tracker (.it). TrackSift lists IT *samples* (the audio), in sample
   order: in instrument mode several instruments can share one sample. A sample
   with no name borrows the name of the first instrument that plays it.
-  Data: signed/unsigned, 8/16-bit, stereo (OpenMPT), IT214/IT215 compressed.
+  Data: signed/unsigned, 8/16-bit, stereo (OpenMPT), IT214/IT215 compressed,
+  ModPlug ADPCM (cvt 0xFF).
+
+  OpenMPT's .mptm is the same layout with extra chunks after the samples (and,
+  in very old files, the magic "tpm."); its external samples (cvt 0x80) and FM
+  instruments (cvt 0x40) carry no audio here and are skipped.
 ]]
 
 local bytes = require "src.core.bytes"
@@ -15,12 +20,15 @@ local u8, u16, u32 = bytes.u8, bytes.u16, bytes.u32
 
 local M = {
   id = "it",
-  name = "Impulse Tracker (IT)",
-  extensions = { "it" },
+  name = "Impulse Tracker (IT, MPTM)",
+  extensions = { "it", "mptm" },
 }
 
+local CVT_OPL, CVT_EXTERNAL, CVT_ADPCM = 0x40, 0x80, 0xFF
+
 function M.detect(head, _)
-  return head:sub(1, 4) == "IMPM"
+  local magic = head:sub(1, 4)
+  return magic == "IMPM" or magic == "tpm."
 end
 
 function M.read(src, ctx)
@@ -31,6 +39,22 @@ function M.read(src, ctx)
   local flags = u16(data, 0x2C)
   local instrument_mode = flags % 8 >= 4
   local ins_table = 0xC0 + num_orders
+  -- MPTM files from OpenMPT 1.17.02.46 - 1.17.02.48 store the order list as a
+  -- 16-bit 0, a 32-bit count and 32-bit entries (OpenMPT's Load_it.cpp).
+  local cwtv = u16(data, 0x28)
+  if cwtv > 0x88A and cwtv <= 0x88D then
+    local is_mptm = data:sub(1, 4) == "tpm."
+    if not is_mptm and #data >= 4 then
+      local tail = u32(data, #data - 4)
+      is_mptm = tail >= 0x100 and tail + 3 <= #data and data:sub(tail + 1, tail + 3) == "228"
+    end
+    if is_mptm then
+      if u16(data, 0xC0) ~= 0 then
+        error("unknown MPTM order list layout", 0)
+      end
+      ins_table = 0xC0 + 6 + u32(data, 0xC2) * 4
+    end
+  end
   local smp_table = ins_table + num_instruments * 4
 
   -- First instrument name that maps to each sample (instrument mode only).
@@ -73,7 +97,20 @@ function M.read(src, ctx)
       local compressed = sflags % 16 >= 8
       local signed = cvt % 2 == 1
       local it215 = cvt % 8 >= 4
-      if has_data and length > 0 then
+      local adpcm = cvt == CVT_ADPCM and not is16 and not compressed
+      if adpcm then
+        stereo = false
+      end
+      if cvt == CVT_EXTERNAL or cvt == CVT_OPL then
+        if length > 0 then
+          ctx.warn(
+            ("sample %d is %s (skipped)"):format(
+              i,
+              cvt == CVT_EXTERNAL and "an external file" or "an FM instrument"
+            )
+          )
+        end
+      elseif has_data and length > 0 then
         local loop
         if sflags % 32 >= 16 and loop_end > loop_begin and loop_begin < length then
           loop = {
@@ -90,7 +127,8 @@ function M.read(src, ctx)
           }
         end
         if not compressed then
-          local need = length * (is16 and 2 or 1) * (stereo and 2 or 1)
+          local need = adpcm and (16 + math.ceil(length / 2))
+            or length * (is16 and 2 or 1) * (stereo and 2 or 1)
           if offset + need > #data then
             ctx.warn(("sample %d truncated"):format(i))
           end
@@ -116,6 +154,10 @@ function M.read(src, ctx)
               base_note = pitch.RENOISE_C4,
               volume = volume / 64,
               decode = function(yield)
+                if adpcm then
+                  local raw = data:sub(offset + 1, offset + 16 + math.ceil(length / 2))
+                  return pcm.from_s8(pcm.adpcm4(raw, length))
+                end
                 local function plain(at)
                   local raw = data:sub(at + 1, at + length * width)
                   -- Truncated data: pad with silence so frames stay consistent.

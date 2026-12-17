@@ -10,7 +10,10 @@ those songs:
   for [Sononym](https://www.sononym.net) or any DAW.
 
 Formats: Renoise XRNS, Renoise 1.x RNS, FastTracker 2 XM, Impulse Tracker IT
-(including compressed samples), Scream Tracker 3 S3M and ProTracker MOD.
+(including compressed samples), OpenMPT MPTM, Scream Tracker 3 S3M, ProTracker
+MOD and Unreal UMX music packages, also when packed with MMCMP or when their
+samples use ModPlug ADPCM. The Library also exports instrument files: Renoise
+XRNI and FastTracker 2 XI.
 
 Open it from **Tools > TrackSift...** (or bind *Global > Tools > Show TrackSift*).
 
@@ -48,15 +51,18 @@ Effects on your master track still apply.
 
 1. **Song folders**: add the folders that hold your songs. TrackSift only reads them.
 2. **Library folder**: choose an empty folder *outside* your song folders.
-3. **Include**: switch formats on or off. *Skip identical samples* writes a
-   sample that appears in several songs only once.
+3. **Include**: switch formats on or off (hover a format for its full name).
+   *Skip identical samples* writes a sample that appears in several songs only
+   once.
 4. **Export samples**. The first run reads every song; later runs only read
    songs that changed.
 
 The library mirrors your folders: `Library/<song folder>/<song file>/<NN instrument>.wav`
-(or a folder per instrument when it has several samples).
+(or a folder per instrument when it has several samples). An instrument file
+holds a single instrument, so its samples sit right in its folder:
+`Library/<folder>/<instrument file>/<NN sample>.flac`.
 
-- XRNS samples are copied byte for byte (FLAC, OGG or WAV, as stored).
+- XRNS and XRNI samples are copied byte for byte (FLAC, OGG or WAV, as stored).
 - Tracker samples become 16-bit WAV at the rate they play at. Each WAV carries
   its name, song and origin in its INFO tags (searchable in Sononym), and its
   root note and loop in a `smpl` chunk (read by samplers and DAWs).
@@ -82,8 +88,13 @@ its own.
   out from real files and checked sample by sample against Renoise's own import.
   A file whose layout doesn't add up is skipped with a note in the report,
   never half-read.
-- Not supported yet: MMCMP-packed modules (ziRCONia), S3M samples packed with
-  DP30ADPCM, `.mptm`, `.umx`.
+- Instrument files (XRNI, XI) are only exported, not listed in Sift: Renoise
+  opens them itself.
+- A sliced XRNI (a break cut into slices) stores only the whole sample, so the
+  whole sample is what you get: the slices are positions in the instrument,
+  not separate audio.
+- MPTM samples that OpenMPT keeps as external files, and its FM instruments,
+  have no audio inside the song and are listed in the report.
 - Temporary files for preview live in TrackSift's data folder
   (`%APPDATA%/TrackSift`, `~/Library/Application Support/TrackSift`, or
   `~/.config/TrackSift`).

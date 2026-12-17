@@ -69,9 +69,12 @@ function M.build(app, vb)
     })
   end
 
-  local format_row = vb:row { spacing = 16 }
+  -- Format switches: songs on one row, instrument files (export only) below.
+  local song_row = vb:row { spacing = 16, vb:text { text = "Songs", width = 74 } }
+  local instrument_row = vb:row { spacing = 16, vb:text { text = "Instruments", width = 74 } }
   for _, f in ipairs(formats.list) do
-    format_row:add_view(vb:row {
+    local target = f.instrument and instrument_row or song_row
+    target:add_view(vb:row {
       spacing = 4,
       vb:checkbox {
         id = "fmt_" .. f.id,
@@ -88,7 +91,12 @@ function M.build(app, vb)
           end
         end),
       },
-      vb:text { text = f.name },
+      -- Fixed width, so the Instruments row lines up with the Songs row.
+      vb:text {
+        text = table.concat(f.extensions, " / "):upper(),
+        tooltip = f.name,
+        width = 64,
+      },
     })
   end
 
@@ -253,12 +261,13 @@ function M.build(app, vb)
       vb:text { id = "lib_check", text = "", style = "disabled", width = inner },
     }),
     w.section(vb, "Include", M.WIDTH, {
-      format_row,
+      song_row,
+      instrument_row,
       vb:space { height = 2 },
       vb:row {
         spacing = 4,
         vb:checkbox { bind = prefs.skip_duplicates },
-        vb:text { text = "Skip identical samples (the index still lists every song they appear in)" },
+        vb:text { text = "Skip identical samples: a sample used by several songs is saved once" },
       },
     }),
     w.section(vb, "Export", M.WIDTH, {
