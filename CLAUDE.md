@@ -100,7 +100,7 @@ docs/images/                  SVG sources of cover.png and thumbnail.png (need t
 <Id>.xrnx/src/renoise_io.lua  Renoise file access for jobs, song listing, data folder, SafeWriter factory
 <Id>.xrnx/src/jobs/export.lua pure: incremental export (manifest, index CSV, report), runs in a coroutine
 <Id>.xrnx/src/formats/        registry (init.lua) + xrns, xrni, xm, xi, it, s3m, mod, rns readers, umx container (pure)
-<Id>.xrnx/src/core/           pure: bytes, crc32, inflate, zip, itcomp, mmcmp, wav, pcm, pitch, names, paths, safe_write, serialize
+<Id>.xrnx/src/core/           pure: bytes, crc32, inflate, zip, itcomp, mmcmp, flac, wav, pcm, pitch, names, paths, safe_write, serialize
 <Id>.xrnx/src/model/          pure: list (filterable list state), peaks, keys
 <Id>.xrnx/src/labels.lua      pure: every user-visible string built from data
 tests/fixtures/               synthetic file builders (zip, MOD, XM, XI, S3M, IT, RNS, MMCMP, UMX) and DEFLATE streams
