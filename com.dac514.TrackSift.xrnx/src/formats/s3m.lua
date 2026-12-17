@@ -44,16 +44,18 @@ function M.read(src, ctx)
       end
       local is16 = flags % 8 >= 4
       local stereo = flags % 4 >= 2
-      if packed ~= 0 then
-        ctx.warn(("sample %d uses DP30ADPCM packing (skipped)"):format(i))
+      local adpcm = packed == 4 and not is16 and not stereo
+      if packed ~= 0 and not adpcm then
+        ctx.warn(("sample %d uses unknown packing %d (skipped)"):format(i, packed))
       elseif length > 0 then
         local width = (is16 and 2 or 1)
-        local need = length * width * (stereo and 2 or 1)
+        local need = adpcm and (16 + math.ceil(length / 2)) or length * width * (stereo and 2 or 1)
         local available = math.max(0, math.min(need, #data - offset))
         local frames = length
         if available < need then
           ctx.warn(("sample %d truncated"):format(i))
-          frames = math.floor(available / (width * (stereo and 2 or 1)))
+          frames = adpcm and math.max(0, (available - 16) * 2)
+            or math.floor(available / (width * (stereo and 2 or 1)))
         end
         if frames > 0 then
           local loop
@@ -77,6 +79,9 @@ function M.read(src, ctx)
                 base_note = pitch.RENOISE_C4,
                 volume = volume / 64,
                 decode = function()
+                  if adpcm then
+                    return pcm.from_s8(pcm.adpcm4(data:sub(offset + 1, offset + available), frames))
+                  end
                   local function mono(at)
                     local raw = data:sub(at + 1, at + frames * width)
                     if is16 then

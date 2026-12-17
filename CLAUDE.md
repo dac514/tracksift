@@ -6,8 +6,10 @@ command-line tooling to format, type-check, install, reload and inspect it while
 ## What you are working on
 
 - The tool is **TrackSift** (`com.dac514.TrackSift.xrnx/`): it reads samples out of tracker songs
-  (XRNS, RNS, XM, IT, S3M, MOD) to preview/add them in Renoise (Sift view) or export them as
-  audio files for Sononym and other DAWs (Library view). Everything else in the repo is tooling.
+  (XRNS, RNS, XM, IT/MPTM, S3M, MOD, UMX; MMCMP-packed too) to preview/add them in Renoise
+  (Sift view) or export them as audio files for Sononym and other DAWs (Library view). The
+  Library also exports instrument files (XRNI, XI), which Sift does not list. Everything else
+  in the repo is tooling.
 - TrackSift must never modify a song file: songs are opened `"rb"` only, and every write goes
   through `src/core/safe_write.lua` (library + cache roots only). Keep it that way.
 - Lua dialect: **LuaJIT** = Lua 5.1 syntax (`unpack`, `loadstring`, `setfenv`;
@@ -97,11 +99,11 @@ docs/images/                  SVG sources of cover.png and thumbnail.png (need t
 <Id>.xrnx/src/song_io.lua     preview instrument/track and "Add to song" (only code that edits the open song)
 <Id>.xrnx/src/renoise_io.lua  Renoise file access for jobs, song listing, data folder, SafeWriter factory
 <Id>.xrnx/src/jobs/export.lua pure: incremental export (manifest, index CSV, report), runs in a coroutine
-<Id>.xrnx/src/formats/        registry (init.lua) + xrns, xm, it, s3m, mod, rns readers (pure)
-<Id>.xrnx/src/core/           pure: bytes, crc32, inflate, zip, itcomp, wav, pcm, pitch, names, paths, safe_write, serialize
+<Id>.xrnx/src/formats/        registry (init.lua) + xrns, xrni, xm, xi, it, s3m, mod, rns readers, umx container (pure)
+<Id>.xrnx/src/core/           pure: bytes, crc32, inflate, zip, itcomp, mmcmp, flac, wav, pcm, pitch, names, paths, safe_write, serialize
 <Id>.xrnx/src/model/          pure: list (filterable list state), peaks, keys
 <Id>.xrnx/src/labels.lua      pure: every user-visible string built from data
-tests/fixtures/               synthetic file builders (zip, MOD, XM, S3M, IT, RNS) and DEFLATE streams
+tests/fixtures/               synthetic file builders (zip, MOD, XM, XI, S3M, IT, RNS, MMCMP, UMX) and DEFLATE streams
 tests/oracle.lua              dev-only: compare readers with Renoise's importer (load COPIES only)
 tests/helper.lua              test helpers for tests/*_test.lua
 <Id>.xrnx/dev/                dev bridge (bridge.lua, commands.lua, serialize.lua, home_port.lua); never shipped
@@ -179,6 +181,9 @@ tests/helper.lua              test helpers for tests/*_test.lua
 - TrackSift: Renoise 3.5 cannot import S3M (it shows "Unknown or unsupported song filetype"),
   so the oracle can only check XRNS/RNS/XM/IT/MOD. Its IT import puts a sample's C5Speed an
   octave above C-4 and flattens IT ping-pong loops to forward; TrackSift follows the IT spec.
+- TrackSift: MMCMP, UMX, MPTM and ModPlug ADPCM follow OpenMPT's loaders (soundlib/ContainerMMCMP.cpp,
+  UMXTools.cpp, Load_it.cpp, SampleIO.cpp). S3M pack byte 1 ("DP30ADPCM") is unused in practice;
+  ModPlug's ADPCM is pack 4 (and XM 0xAD, IT cvt 0xFF, MOD data starting "ADPCM").
 - Renoise text views grow to fit their text: a long name widens its panel. Lists cut text to a
   character budget (`widgets.chars`). Rack `style` is deprecated: use `background`; `add_child`
   is deprecated: use `add_view`. A scroll bar's `pagestep` must fit inside `max - min`.

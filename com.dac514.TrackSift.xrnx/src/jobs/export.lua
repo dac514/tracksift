@@ -8,9 +8,14 @@
     library folder). A dry run passes no writer and writes nothing.
   * Incremental: `.tracksift/manifest.lua` remembers each song's size, mtime and
     output files, so a second run only reads songs that changed.
+  * Identical samples are found by content: decoded PCM for tracker samples,
+    the audio fingerprint in the header for FLAC files (Renoise stamps its
+    encoder version into each file, so the bytes of the same audio differ),
+    and the stored bytes for other files.
 ]]
 
 local crc32 = require "src.core.crc32"
+local flac = require "src.core.flac"
 local formats = require "src.formats"
 local names = require "src.core.names"
 local paths = require "src.core.paths"
@@ -19,7 +24,8 @@ local wav = require "src.core.wav"
 
 local M = {}
 
-M.LAYOUT_VERSION = 1
+-- 2: FLAC samples are keyed by their audio fingerprint, not their bytes.
+M.LAYOUT_VERSION = 2
 M.MANIFEST = ".tracksift/manifest.lua"
 M.INDEX = "TrackSift Index.csv"
 M.REPORT = "TrackSift Report.txt"
@@ -142,7 +148,22 @@ function M.plan_song(song_folder, song)
   for _, inst in ipairs(song.instruments) do
     local iname = names.file_name(inst.name) or "Instrument"
     local iprefix = names.pad(inst.index, max_inst)
-    if #inst.samples == 1 then
+    if song.single_instrument then
+      -- An instrument file (XRNI, XI): its samples sit right in its folder.
+      local max_s = 0
+      for _, s in ipairs(inst.samples) do
+        max_s = math.max(max_s, s.index)
+      end
+      for _, s in ipairs(inst.samples) do
+        local sname = names.file_name(s.name) or iname
+        local ext = s.kind == "file" and s.ext or "wav"
+        out[#out + 1] = {
+          inst = inst,
+          sample = s,
+          rel = song_folder .. "/" .. names.pad(s.index, max_s) .. " " .. sname .. "." .. ext,
+        }
+      end
+    elseif #inst.samples == 1 then
       local s = inst.samples[1]
       local label = names.file_name(inst.name) or names.file_name(s.name) or "Sample"
       local ext = s.kind == "file" and s.ext or "wav"
@@ -261,14 +282,64 @@ local function load_manifest(env, path)
   local text = h:read "*a"
   h:close()
   local value = serialize.decode(text or "")
-  if
-    type(value) ~= "table"
-    or value.layout ~= M.LAYOUT_VERSION
-    or type(value.sources) ~= "table"
-  then
+  if type(value) ~= "table" or type(value.sources) ~= "table" then
+    return nil
+  end
+  if value.layout == 1 then
+    -- Same paths, but copied files now get a new duplicate key: read those
+    -- songs once more. Re-reading removes their old files first, so files
+    -- that are now duplicates do not stay behind.
+    for _, entry in pairs(value.sources) do
+      for _, row in ipairs(entry.rows or {}) do
+        if type(row.key) == "string" and row.key:sub(1, 2) == "f:" then
+          entry.mtime = -1
+          break
+        end
+      end
+    end
+    value.layout = M.LAYOUT_VERSION
+  end
+  if value.layout ~= M.LAYOUT_VERSION then
     return nil
   end
   return value
+end
+
+local STOP = "tracksift: enough"
+
+---The first `n` bytes of a stored file, without copying the rest.
+---@param sample TrackSiftSample
+---@param n integer
+---@param tick fun()
+---@return string
+local function file_head(sample, n, tick)
+  local got, len = {}, 0
+  local copy = sample.copy --[[@as fun(sink: fun(chunk: string), yield: fun()?)]]
+  local ok, err = pcall(copy, function(chunk)
+    got[#got + 1] = chunk
+    len = len + #chunk
+    if len >= n then
+      error(STOP, 0)
+    end
+  end, tick)
+  if not ok and err ~= STOP then
+    error(err, 0)
+  end
+  return table.concat(got):sub(1, n)
+end
+
+---Duplicate key of a stored file: its audio fingerprint for FLAC, else its bytes.
+---@param sample TrackSiftSample
+---@param tick fun()
+---@return string
+function M.file_key(sample, tick)
+  if sample.ext == "flac" then
+    local fp = flac.fingerprint(file_head(sample, flac.HEAD_BYTES, tick))
+    if fp then
+      return "a:" .. fp
+    end
+  end
+  return ("f:%08x:%d"):format(sample.crc or 0, sample.size or 0)
 end
 
 ---Run the export. Call inside a coroutine. Progress is reported through `state`.
@@ -477,7 +548,7 @@ function M.run(opts, env, state)
             )
             data = pcm_data
           else
-            ckey = ("f:%08x:%d"):format(s.crc or 0, s.size or 0)
+            ckey = M.file_key(s, tick)
           end
         end)
         tick()

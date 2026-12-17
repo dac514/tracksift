@@ -267,4 +267,94 @@ t.eq(dry.read, 3, "dry run: reads everything")
 t.eq(after, before, "dry run: writes nothing")
 env.writer = dry_env_writer
 
+-- FLAC audio fingerprints ------------------------------------------------------
+
+local flac = require "src.core.flac"
+local serialize = require "src.core.serialize"
+
+---A FLAC start: STREAMINFO with the given encoder-dependent sizes, a fixed
+---audio format and `md5`, then an encoder vendor string and some frame bytes.
+local function flac_file(block_size, vendor, md5)
+  local streaminfo = string.char(0, block_size, 0, block_size) -- min/max block size
+    .. string.char(0, 0, 14, 0, 1, 2) -- min/max frame size
+    .. "\10\196\66\240\0\0\1\0" -- rate, channels, bit depth, length (any values)
+    .. md5
+  return "fLaC\0\0\0\34" .. streaminfo .. "\132\0\0\24" .. vendor .. "frames"
+end
+local md5 = "0123456789abcdef"
+local a = flac_file(16, "reference libFLAC 1.1.4", md5)
+local b = flac_file(32, "reference libFLAC 1.2.1", md5)
+t.check(a ~= b, "flac: fixture files differ in bytes")
+t.check(flac.fingerprint(a) ~= nil, "flac: fingerprint found")
+t.eq(flac.fingerprint(a), flac.fingerprint(b), "flac: same audio, same fingerprint")
+t.check(
+  flac.fingerprint(flac_file(16, "x", "fedcba9876543210")) ~= flac.fingerprint(a),
+  "flac: other audio, other fingerprint"
+)
+t.eq(
+  flac.fingerprint(flac_file(16, "x", string.rep("\0", 16))),
+  nil,
+  "flac: no MD5, no fingerprint"
+)
+t.eq(flac.fingerprint("OggS" .. string.rep("\0", 60)), nil, "flac: not FLAC")
+t.eq(flac.fingerprint(a:sub(1, 30)), nil, "flac: too short")
+
+local chunks_read = 0
+local fake = {
+  kind = "file",
+  ext = "flac",
+  crc = 1,
+  size = #a,
+  copy = function(sink)
+    for i = 1, #a, 10 do
+      chunks_read = chunks_read + 1
+      sink(a:sub(i, i + 9))
+    end
+  end,
+}
+local noop = function() end
+t.eq(export.file_key(fake, noop), "a:" .. flac.fingerprint(a), "file key: FLAC by audio")
+t.eq(chunks_read, 5, "file key: stops after the header")
+fake.ext = "ogg"
+t.eq(export.file_key(fake, noop), ("f:%08x:%d"):format(1, #a), "file key: other files by bytes")
+
+-- The same audio saved by two Renoise versions, in a song and an instrument.
+files["C:/Songs/old/kit.xrns"] = build.zip {
+  { name = "Song.xml", data = "<RenoiseSong/>" },
+  { name = "SampleData/Instrument00 (Kit)/Sample00 (Hat).flac", data = a },
+}
+files["C:/Songs/Hat.xrni"] = build.zip {
+  { name = "Instrument.xml", data = "<RenoiseInstrument><Name>Hat</Name></RenoiseInstrument>" },
+  { name = "SampleData/Sample00 (Hat).flac", data = b },
+}
+local st4 = run(opts)
+t.eq(st4.read, 2, "flac dedup: the two new files read")
+t.eq(st4.duplicates, 1, "flac dedup: same audio found across a song and an instrument")
+local hats = 0
+for p, d in pairs(written) do
+  if p:find "Hat%.flac$" and (d == a or d == b) then
+    hats = hats + 1
+  end
+end
+t.eq(hats, 1, "flac dedup: one file written")
+
+-- A library from 1.02 (layout 1): songs with copied files are read again once.
+local manifest_path = "C:/Lib/" .. export.MANIFEST
+local m = serialize.decode(written[manifest_path])
+m.layout = 1
+for _, entry in pairs(m.sources) do
+  for _, row in ipairs(entry.rows or {}) do
+    if row.key:sub(1, 2) == "a:" then
+      row.key = "f:00000000:0" -- 1.02 keyed every copied file by its bytes
+    end
+  end
+end
+written[manifest_path] = serialize.encode(m)
+local st5 = run(opts)
+t.eq(st5.phase, "done", "layout 1: accepted")
+t.eq(st5.read, 3, "layout 1: the songs and instrument with copied files re-read")
+t.eq(st5.unchanged, 2, "layout 1: tracker songs untouched")
+local st6 = run(opts)
+t.eq(st6.read, 0, "layout 1: migrated once")
+
 t.done()

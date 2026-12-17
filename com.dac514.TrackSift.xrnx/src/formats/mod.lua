@@ -2,6 +2,8 @@
   ProTracker and friends (.mod): 31-sample modules with a 4-byte signature at
   1080 (M.K., FLT4, 8CHN, 10CH...), and the older 15-sample Soundtracker layout
   with no signature. Samples are signed 8-bit; lengths and loops count words.
+  ModPlug Tracker could also store a sample as 4-bit ADPCM: its data then
+  starts with "ADPCM" (as OpenMPT reads it).
 ]]
 
 local bytes = require "src.core.bytes"
@@ -113,19 +115,27 @@ function M.read(src, ctx)
       loop_start = loop_start / 2 -- Soundtracker stores loop start in bytes
     end
     local offset = pos
-    pos = pos + length
+    local adpcm = length > 0 and data:sub(pos + 1, pos + 5) == "ADPCM"
+    local stored = length
+    if adpcm then
+      offset = pos + 5
+      stored = 16 + math.ceil(length / 2)
+      pos = pos + 5
+    end
+    pos = pos + stored
     if length > 2 then
-      local available = math.max(0, math.min(length, #data - offset))
-      if available < length then
-        ctx.warn(("sample %d truncated (%d of %d bytes)"):format(i, available, length))
+      local available = math.max(0, math.min(stored, #data - offset))
+      local frames = adpcm and math.min(length, math.max(0, (available - 16) * 2)) or available
+      if available < stored then
+        ctx.warn(("sample %d truncated (%d of %d bytes)"):format(i, available, stored))
       end
-      if available > 0 then
+      if frames > 0 then
         local loop
-        if loop_len > 2 and loop_start < available then
+        if loop_len > 2 and loop_start < frames then
           loop = {
             mode = "forward",
             start = loop_start,
-            finish = math.min(loop_start + loop_len, available),
+            finish = math.min(loop_start + loop_len, frames),
           }
         end
         local name = names.display(bytes.text(data, h, 22))
@@ -138,7 +148,7 @@ function M.read(src, ctx)
               index = 1,
               name = display,
               kind = "pcm",
-              frames = available,
+              frames = frames,
               rate = pitch.mod_rate(finetune),
               channels = 1,
               bits = 8,
@@ -146,7 +156,11 @@ function M.read(src, ctx)
               base_note = pitch.RENOISE_C4,
               volume = volume / 64,
               decode = function()
-                return pcm.from_s8(data:sub(offset + 1, offset + available))
+                local raw = data:sub(offset + 1, offset + available)
+                if adpcm then
+                  return pcm.from_s8(pcm.adpcm4(raw, frames))
+                end
+                return pcm.from_s8(raw)
               end,
             },
           },
