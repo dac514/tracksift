@@ -136,7 +136,8 @@
 <text x="36" y="164" font-size="52" font-weight="800" fill="#f1f1f1" letter-spacing="-1.5">TrackSift</text>
 <text x="38" y="200" font-size="17" font-weight="500" fill="#c9cdd3">Fish the samples out</text>
 <text x="38" y="223" font-size="17" font-weight="500" fill="#c9cdd3">of your old tracker songs.</text>
-<text x="38" y="282" font-size="12" font-weight="500" fill="#7d838c">XRNS · RNS · XM · IT · S3M · MOD</text>
+<text x="38" y="264" font-size="12" font-weight="500" fill="#7d838c">XRNS · XRNI · RNS · XM · XI · IT</text>
+<text x="38" y="282" font-size="12" font-weight="500" fill="#7d838c">MPTM · S3M · MOD · UMX</text>
 <text x="38" y="300" font-size="12" font-weight="500" fill="#7d838c">Preview · Add to song · Export for Sononym</text>
 </g>
 </svg>
