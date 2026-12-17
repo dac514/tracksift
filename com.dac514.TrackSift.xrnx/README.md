@@ -88,13 +88,14 @@ its own.
   out from real files and checked sample by sample against Renoise's own import.
   A file whose layout doesn't add up is skipped with a note in the report,
   never half-read.
-- Instrument files (XRNI, XI) are only exported, not listed in Sift: Renoise
-  opens them itself.
-- A sliced XRNI (a break cut into slices) stores only the whole sample, so the
-  whole sample is what you get: the slices are positions in the instrument,
-  not separate audio.
-- MPTM samples that OpenMPT keeps as external files, and its FM instruments,
-  have no audio inside the song and are listed in the report.
+- Sift doesn't show instrument files (XRNI, XI), because you can already load
+  them into your song from Renoise's disk browser. The Library exports their
+  samples, so you can use them in Sononym.
+- A sliced XRNI keeps one sample, the whole break. Its slices are only markers
+  in that sample, so the Library exports the whole break as one file.
+- OpenMPT can keep an MPTM sample in a separate file instead of inside the
+  song, and its FM instruments have no sample at all. TrackSift can't export
+  these, so it lists them in the report.
 - Temporary files for preview live in TrackSift's data folder
   (`%APPDATA%/TrackSift`, `~/Library/Application Support/TrackSift`, or
   `~/.config/TrackSift`).
