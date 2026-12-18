@@ -10,9 +10,11 @@ tracker songs, without changing those songs.
   provenance tags, for [Sononym](https://www.sononym.net) or any DAW.
 
 Formats: Renoise XRNS, Renoise 1.x RNS (reverse-engineered), FastTracker 2 XM,
-Impulse Tracker IT (including IT214/IT215 compressed samples), Scream Tracker 3
-S3M and ProTracker MOD. The user guide is the tool's own
-[README](com.dac514.TrackSift.xrnx/README.md).
+Impulse Tracker IT (including IT214/IT215 compressed samples), OpenMPT MPTM,
+Scream Tracker 3 S3M, ProTracker MOD and Unreal UMX music packages, also when
+packed with MMCMP or when their samples use ModPlug ADPCM. The Library also
+exports instrument files: Renoise XRNI and FastTracker 2 XI. The user guide is
+the tool's own [README](com.dac514.TrackSift.xrnx/README.md).
 
 ![Sift: pick a song, pick a sample, hear it, add it](docs/images/screenshot-sift.png)
 
@@ -34,7 +36,7 @@ com.dac514.TrackSift.xrnx/
   src/renoise_io.lua  file system access for jobs; a SafeWriter for the library
   src/jobs/export.lua incremental export (pure Lua, runs in a coroutine)
   src/formats/        one reader per format + the registry in init.lua
-  src/core/           pure helpers: bytes, CRC-32, inflate, zip, IT decompression, MMCMP, WAV, PCM, paths, names
+  src/core/           pure helpers: bytes, CRC-32, inflate, zip, IT decompression, MMCMP, FLAC, WAV, PCM, paths, names
   src/model/          pure UI state: filterable list, waveform peaks, key mapping
 tests/                unit tests on synthetic files (no real songs are committed)
 tests/oracle.lua      dev-only: compares the readers with Renoise's own importer
